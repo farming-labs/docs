@@ -122,6 +122,7 @@ export function FarmDocsPageRenderer({
         generatedTitle={data.generatedTitle}
         description={data.descriptionInBody ? undefined : data.description}
         descriptionInBody={data.descriptionInBody}
+        titleSlot
         readingTime={data.readingTime}
         lastModified={data.lastModified}
         previousPage={data.previousPage}

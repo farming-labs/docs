@@ -25,6 +25,7 @@ import { rehypeToc } from "fumadocs-core/mdx-plugins/rehype-toc";
 import { rehypeCode } from "fumadocs-core/mdx-plugins/rehype-code";
 import { fingerprintMdxPlugins } from "./mdx-plugin-fingerprint.js";
 import { resolveFarmDocsCodeBlockThemes, type FarmDocsMdxOptions } from "./vite-plugin.js";
+import { remarkDocsTitleSlot } from "./title-slot-mdx.js";
 
 // The MDX toolchain: unified, remark, rehype, Shiki and the docs build helpers. `docsMdx()`
 // imports this module when the first page compiles, so loading the Vite plugin, which Farm
@@ -264,6 +265,7 @@ function mdxCompileOptions(
     remarkStandaloneCodeLabels,
     remarkCodeGroup,
     createCanonicalDocsRemarkHeading,
+    remarkDocsTitleSlot,
     ...(app?.remarkPlugins ?? []),
   ];
   const rehypePlugins: NonNullable<CompileOptions["rehypePlugins"]> = [
