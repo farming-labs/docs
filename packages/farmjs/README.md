@@ -130,6 +130,16 @@ from its HTML. A static file cannot negotiate `Accept: text/markdown`, so agents
 use the `.md` URL the page links to. Markdown, search, `llms.txt`, and MCP keep
 rendering on request.
 
+## Static 404 page on Vercel
+
+Farm's `experimental.staticNotFound` sends URLs no route answers to a static
+`404.html` on Vercel instead of the server function. Farm asks the adapter's
+server entry which paths the docs runtime answers (`listFarmDocsRoutes`): the
+docs, API, API reference, and MCP routes, agent discovery files, and public
+files such as `llms.txt`, `sitemap.xml`, and `robots.txt`. Those keep reaching
+the server. A docs `entry` of `/` answers every path, so Farm keeps the server
+catch-all.
+
 ## Guarded pages
 
 Guard a docs page as you guard app pages: a `middleware.ts` in its folder, a

@@ -1081,6 +1081,73 @@ function readRootAgentsDocument(
   return null;
 }
 
+/** Site-wide files the runtime answers, outside its entry and its API. */
+const FARM_DOCS_PUBLIC_PATHS: ReadonlySet<string> = new Set([
+  "/llms.txt",
+  "/llms-full.txt",
+  "/.well-known/llms.txt",
+  "/.well-known/llms-full.txt",
+  "/sitemap.xml",
+  "/sitemap.md",
+  "/robots.txt",
+  "/skill.md",
+  "/AGENTS.md",
+  "/AGENT.md",
+  "/agent.md",
+  "/.well-known/api-catalog",
+  "/.well-known/agent.json",
+  "/.well-known/agent",
+  "/.well-known/agent-card.json",
+  "/.well-known/agent-skills/index.json",
+  "/.well-known/skills/index.json",
+  "/.well-known/skill.md",
+  "/.well-known/sitemap.md",
+  "/.well-known/AGENTS.md",
+  "/.well-known/AGENT.md",
+]);
+
+/** Where `resolveDocsStandardsDiscoveryRequest` finds Agent Skills files below the index. */
+const FARM_DOCS_DISCOVERY_PREFIXES = ["/.well-known/agent-skills", "/.well-known/skills"];
+
+interface FarmDocsRuntimeRoutes {
+  docsPath: string;
+  apiPath: string;
+  /** `null` when the API reference is off, and the path belongs to the app. */
+  apiReferencePath: string | null;
+  mcpRoutes: ReadonlySet<string>;
+}
+
+/** The paths `createDocsServer` answers for a config, which `listFarmDocsRoutes` lists too. */
+function resolveFarmDocsRuntimeRoutes(
+  config: Record<string, any>,
+  mcpRoute: string,
+): FarmDocsRuntimeRoutes {
+  const entry = config.entry ?? "docs";
+  const configuredApiRoute =
+    typeof config.cloud?.apiRoute === "string" && config.cloud.apiRoute.trim()
+      ? config.cloud.apiRoute
+      : undefined;
+  const configuredApiReferencePath =
+    config.apiReference &&
+    typeof config.apiReference === "object" &&
+    typeof config.apiReference.path === "string"
+      ? config.apiReference.path
+      : "api-reference";
+  return {
+    docsPath: `/${String(entry).replace(/^\/+|\/+$/g, "")}`,
+    apiPath: `/${String(configuredApiRoute ?? "api/docs").replace(/^\/+|\/+$/g, "")}`,
+    // Unconfigured, the path belongs to the app, as with the other framework integrations.
+    apiReferencePath: resolveApiReferenceConfig(config.apiReference).enabled
+      ? `/${configuredApiReferencePath.replace(/^\/+|\/+$/g, "")}`
+      : null,
+    mcpRoutes: new Set(
+      [mcpRoute, "/mcp", "/.well-known/mcp"].map((route) =>
+        route === "/" ? route : route.replace(/\/+$/, ""),
+      ),
+    ),
+  };
+}
+
 export function createDocsServer(config: Record<string, any>): DocsServer {
   const entry = config.entry ?? "docs";
   const analytics = config.analytics;
@@ -1510,6 +1577,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     defaultName: llmsTitle,
     defaultVersion: appVersion,
   });
+  const farmDocsRoutes = resolveFarmDocsRuntimeRoutes(config, mcpConfig.route);
   const agentFeedbackConfig = resolveDocsAgentFeedbackConfig(config.feedback);
   const agentFeedbackDiscovery = {
     enabled: agentFeedbackConfig.enabled,
@@ -2771,54 +2839,16 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     const method = request.method.toUpperCase();
     const url = new URL(request.url);
     const pathname = url.pathname === "/" ? "/" : url.pathname.replace(/\/+$/, "");
-    const mcpRoutes = new Set(
-      [mcpConfig.route, "/mcp", "/.well-known/mcp"].map((route) =>
-        route === "/" ? route : route.replace(/\/+$/, ""),
-      ),
-    );
-    const docsPath = `/${String(entry).replace(/^\/+|\/+$/g, "")}`;
-    const apiPath = `/${String(configuredApiRoute ?? "api/docs").replace(/^\/+|\/+$/g, "")}`;
-    const configuredApiReferencePath =
-      config.apiReference &&
-      typeof config.apiReference === "object" &&
-      typeof config.apiReference.path === "string"
-        ? config.apiReference.path
-        : "api-reference";
-    const apiReferencePath = `/${configuredApiReferencePath.replace(/^\/+|\/+$/g, "")}`;
-    // Unconfigured, the path belongs to the app, as with the other framework integrations.
-    const apiReferenceEnabled = resolveApiReferenceConfig(config.apiReference).enabled;
-    const publicDocsPaths = new Set([
-      "/llms.txt",
-      "/llms-full.txt",
-      "/.well-known/llms.txt",
-      "/.well-known/llms-full.txt",
-      "/sitemap.xml",
-      "/sitemap.md",
-      "/robots.txt",
-      "/skill.md",
-      "/AGENTS.md",
-      "/AGENT.md",
-      "/agent.md",
-      "/.well-known/api-catalog",
-      "/.well-known/agent.json",
-      "/.well-known/agent",
-      "/.well-known/agent-card.json",
-      "/.well-known/agent-skills/index.json",
-      "/.well-known/skills/index.json",
-      "/.well-known/skill.md",
-      "/.well-known/sitemap.md",
-      "/.well-known/AGENTS.md",
-      "/.well-known/AGENT.md",
-    ]);
+    const { docsPath, apiPath, apiReferencePath, mcpRoutes } = farmDocsRoutes;
     const isDocsRequest =
       pathname === docsPath ||
       pathname === `${docsPath}.md` ||
       pathname.startsWith(`${docsPath}/`) ||
       pathname === apiPath ||
       pathname.startsWith(`${apiPath}/`) ||
-      (apiReferenceEnabled &&
+      (apiReferencePath !== null &&
         (pathname === apiReferencePath || pathname.startsWith(`${apiReferencePath}/`))) ||
-      publicDocsPaths.has(pathname) ||
+      FARM_DOCS_PUBLIC_PATHS.has(pathname) ||
       Boolean(resolveDocsStandardsDiscoveryRequest(url, { apiRoute: configuredApiRoute }));
 
     // The MCP server card (SEP-2127) sits below each public MCP endpoint.
@@ -3190,6 +3220,28 @@ export function listFarmDocsPages(
     .map((page) =>
       !page.slug ? docsPath : docsPath === "/" ? `/${page.slug}` : `${docsPath}/${page.slug}`,
     );
+}
+
+/**
+ * Every path this runtime answers: exact `paths`, and `prefixes` answered with every path below
+ * them. A host that serves a static 404 page to the rest (Farm's `experimental.staticNotFound`
+ * on Vercel) keeps sending these to the server.
+ */
+export function listFarmDocsRoutes(config: DocsConfig & Record<string, any>): {
+  paths: string[];
+  prefixes: string[];
+} {
+  const routes = resolveFarmDocsRuntimeRoutes(config, resolveDocsMcpConfig(config.mcp).route);
+  return {
+    paths: [...FARM_DOCS_PUBLIC_PATHS, FARM_DOCS_BROWSER_CSS_PATH],
+    prefixes: [
+      routes.docsPath,
+      routes.apiPath,
+      ...(routes.apiReferencePath ? [routes.apiReferencePath] : []),
+      ...routes.mcpRoutes,
+      ...FARM_DOCS_DISCOVERY_PREFIXES,
+    ],
+  };
 }
 
 /**

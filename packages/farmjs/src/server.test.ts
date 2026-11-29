@@ -8,6 +8,7 @@ import {
   createFarmDocsMultiRuntimeHandler,
   createFarmDocsRuntimeHandler,
   listFarmDocsPages,
+  listFarmDocsRoutes,
 } from "./server.js";
 import { FARM_DOCS_NAVIGATION_HEADER } from "./runtime.js";
 
@@ -1542,6 +1543,37 @@ describe("prerendering", () => {
     } finally {
       rmSync(rootDir, { recursive: true, force: true });
     }
+  });
+
+  it("lists every path the runtime answers, for a host's static 404 page", async () => {
+    const routes = listFarmDocsRoutes({
+      entry: "guides",
+      cloud: { apiRoute: "/api/guides" },
+      mcp: { route: "/api/guides/mcp" },
+      apiReference: { enabled: true, path: "reference" },
+    } as any);
+
+    expect(routes.prefixes).toEqual([
+      "/guides",
+      "/api/guides",
+      "/reference",
+      "/api/guides/mcp",
+      "/mcp",
+      "/.well-known/mcp",
+      "/.well-known/agent-skills",
+      "/.well-known/skills",
+    ]);
+    expect(routes.paths).toContain("/llms.txt");
+    expect(routes.paths).toContain("/__farm_docs/browser.css");
+    // Unconfigured, the API reference path belongs to the app.
+    expect(listFarmDocsRoutes({ entry: "docs" } as any).prefixes).not.toContain("/api-reference");
+
+    const handler = createFarmDocsRuntimeHandler(config, {
+      clientEntry: "/farm-client.js",
+      loadReactModule: renderTitle,
+    });
+    expect(await handler(new Request("https://farm.example/llms.txt"))).not.toBeNull();
+    expect(await handler(new Request("https://farm.example/wp-login.php"))).toBeNull();
   });
 
   it("lists the default locale's pages, which is what a page URL renders", () => {
