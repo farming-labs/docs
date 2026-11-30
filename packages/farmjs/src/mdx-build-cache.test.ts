@@ -262,6 +262,21 @@ describe("MdxBuildCache", () => {
     expect((await fs.stat(file)).size).toBeLessThan(1_000);
     expect(await fs.readdir(root)).toEqual(["cache.json"]);
   });
+
+  it("keeps every page of a site whose compiled output passes 32 MiB", async () => {
+    const file = path.join(root, "cache.json");
+    // Long pages with highlighted code compile to about 1 MiB each.
+    const page = { code: `export default ${JSON.stringify("x".repeat(2 ** 20))}` };
+    const ids = Array.from({ length: 40 }, (_, i) => `page-${i}.mdx`);
+    const first = new MdxBuildCache(file);
+    for (const id of ids) await first.compile(id, "key", async () => page);
+    await first.flush();
+
+    const compile = vi.fn(async () => page);
+    const second = new MdxBuildCache(file);
+    for (const id of ids) await second.compile(id, "key", compile);
+    expect(compile).not.toHaveBeenCalled();
+  });
 });
 
 describe("compiler fingerprint", { timeout: 20_000 }, () => {

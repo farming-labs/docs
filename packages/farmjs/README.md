@@ -103,7 +103,8 @@ routes, and deployment output normally. Development and watch builds do not
 use this cache. Missing, corrupt, incompatible, or unwritable cache files
 fall back to compilation; compiler errors still fail the build.
 
-The cache retains at most 1,024 modules and approximately 32 MiB of payload.
+The cache retains at most 1,024 modules and approximately 256 MiB of payload.
+Pages with highlighted code compile to about 200 KB each, so 256 pages need about 50 MiB.
 It does not cache rendered HTML or change client navigation or prerendering.
 To diagnose a build without MDX cache reuse:
 
