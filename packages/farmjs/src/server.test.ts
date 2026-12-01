@@ -315,6 +315,99 @@ Build a Farm application.
     }
   });
 
+  it("dates a page's agent.md from the bundled Git dates", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "farm-docs-agent-last-modified-"));
+    const contentDir = path.join(rootDir, "docs");
+    const guideDir = path.join(contentDir, "guide");
+    const deployedFileTime = new Date("2018-10-20T01:46:40.000Z");
+
+    try {
+      mkdirSync(guideDir, { recursive: true });
+      writeFileSync(path.join(contentDir, "page.md"), "# Farm Docs\n");
+      writeFileSync(path.join(guideDir, "page.md"), "---\ntitle: Guide\n---\n\n# Guide\n");
+      writeFileSync(path.join(guideDir, "agent.md"), "# Guide for agents\n");
+      for (const file of ["page.md", "guide/page.md", "guide/agent.md"]) {
+        utimesSync(path.join(contentDir, file), deployedFileTime, deployedFileTime);
+      }
+      writeFileSync(
+        path.join(contentDir, ".farm-docs-last-modified.json"),
+        JSON.stringify({
+          version: 1,
+          pages: {
+            "page.md": "2026-08-09T04:25:45+03:00",
+            "guide/page.md": "2026-08-09T04:25:45+03:00",
+            "guide/agent.md": "2026-11-30T14:27:57-08:00",
+          },
+        }),
+      );
+
+      const server = createDocsServer({
+        entry: "docs",
+        contentDir,
+        rootDir,
+        nav: { title: "Docs" },
+      });
+      const markdown = await server.handle(new Request("https://farm.example/docs/guide.md"));
+      const text = await markdown!.text();
+
+      // The frontmatter dates the page; the header dates the agent document it serves.
+      expect(text).toContain("# Guide for agents");
+      expect(text).toContain('last_updated: "2026-08-09"');
+      expect(markdown!.headers.get("Last-Modified")).toBe("Mon, 30 Nov 2026 22:27:57 GMT");
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves pages a shallow clone cannot date without a date", async () => {
+    const rootDir = mkdtempSync(path.join(tmpdir(), "farm-docs-unknown-last-modified-"));
+    const contentDir = path.join(rootDir, "docs");
+    const guideDir = path.join(contentDir, "guide");
+    const deployedFileTime = new Date("2018-10-20T01:46:40.000Z");
+
+    try {
+      mkdirSync(guideDir, { recursive: true });
+      writeFileSync(path.join(contentDir, "page.md"), "# Farm Docs\n");
+      writeFileSync(path.join(guideDir, "page.md"), "---\ntitle: Guide\n---\n\n# Guide\n");
+      writeFileSync(path.join(guideDir, "agent.md"), "# Guide for agents\n");
+      for (const file of ["page.md", "guide/page.md", "guide/agent.md"]) {
+        utimesSync(path.join(contentDir, file), deployedFileTime, deployedFileTime);
+      }
+      writeFileSync(
+        path.join(contentDir, ".farm-docs-last-modified.json"),
+        JSON.stringify({
+          version: 1,
+          pages: { "page.md": "2026-08-09T04:25:45+03:00" },
+          unknown: ["guide/page.md", "guide/agent.md"],
+        }),
+      );
+
+      const server = createDocsServer({
+        entry: "docs",
+        contentDir,
+        rootDir,
+        nav: { title: "Docs" },
+        sitemap: true,
+      });
+      const page = await server.load({ pathname: "/docs/guide" });
+      const markdown = await server.handle(new Request("https://farm.example/docs/guide.md"));
+      const text = await markdown!.text();
+      const sitemap = await (
+        await server.handle(new Request("https://farm.example/sitemap.xml"))
+      )?.text();
+
+      expect(page.lastModified).toBeUndefined();
+      expect(page.structuredData).not.toContain("dateModified");
+      expect(text).toContain("# Guide for agents");
+      expect(text).not.toContain("last_updated");
+      expect(markdown!.headers.get("Last-Modified")).toBeNull();
+      expect(sitemap).toContain("<lastmod>2026-08-09</lastmod>");
+      expect(sitemap).not.toContain("2018-10-20");
+    } finally {
+      rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+
   it("serves bundled root agent documents when the project files are absent", async () => {
     const rootDir = mkdtempSync(path.join(tmpdir(), "farmjs-root-documents-"));
     try {

@@ -124,7 +124,7 @@ import {
   flattenNavTree,
   normalizeDocsFrontmatterLastmod,
   readFarmDocsLastModifiedManifest,
-  resolveFarmDocsLastModified,
+  resolveFarmDocsSourceLastModified,
 } from "./content.js";
 import type { PageNode, NavNode, NavTree, ContentPage } from "./content.js";
 import farmDocsBrowserCss from "./browser-css.generated.js";
@@ -315,7 +315,8 @@ export interface DocsServerLoadResult {
   previousPage: PageNode | null;
   nextPage: PageNode | null;
   editOnGithub?: string;
-  lastModified: string;
+  /** Absent when the page has no known date, for example from a shallow clone. */
+  lastModified?: string;
   structuredData: string;
 }
 
@@ -1308,7 +1309,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
 
     let raw: string;
     let relPath: string;
-    let lastModified: string;
+    let lastModified: string | undefined;
     let lastModifiedIso: string | undefined;
 
     if (preloaded) {
@@ -1363,14 +1364,12 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       }
 
       raw = fs.readFileSync(filePath, "utf-8");
-      const stat = fs.statSync(filePath);
-      lastModifiedIso =
-        resolveFarmDocsLastModified(
-          ctx.contentDirAbs,
-          filePath,
-          readLastModifiedManifest(ctx.contentDirAbs),
-        ) ?? stat.mtime.toISOString();
-      lastModified = formatDocsLastModifiedDate(lastModifiedIso)!;
+      lastModifiedIso = resolveFarmDocsSourceLastModified(
+        ctx.contentDirAbs,
+        filePath,
+        readLastModifiedManifest(ctx.contentDirAbs),
+      );
+      lastModified = lastModifiedIso ? formatDocsLastModifiedDate(lastModifiedIso) : undefined;
     }
 
     const { data, content } = matter(raw);
@@ -1453,7 +1452,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       previousPage,
       nextPage,
       editOnGithub,
-      lastModified,
+      ...(lastModified ? { lastModified } : {}),
       structuredData,
     };
   }
