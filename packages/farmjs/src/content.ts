@@ -80,6 +80,11 @@ const FARM_DOCS_LAST_MODIFIED_MANIFEST = ".farm-docs-last-modified.json";
 interface FarmDocsLastModifiedManifest {
   version: 1;
   pages: Record<string, string>;
+  /**
+   * Files Farm found in Git but could not date: their last change predates a shallow clone's
+   * history. They have no date, rather than the build's checkout time or a deployment file time.
+   */
+  unknown: Set<string>;
 }
 
 function normalizeRelativeContentPath(value: string): string {
@@ -106,6 +111,11 @@ export function readFarmDocsLastModifiedManifest(
             typeof entry[1] === "string" && !Number.isNaN(new Date(entry[1]).getTime()),
         ),
       ),
+      unknown: new Set(
+        Array.isArray(parsed.unknown)
+          ? parsed.unknown.filter((page): page is string => typeof page === "string")
+          : [],
+      ),
     };
   } catch {
     return null;
@@ -120,6 +130,23 @@ export function resolveFarmDocsLastModified(
   if (!manifest) return undefined;
   const relativePath = normalizeRelativeContentPath(path.relative(contentDir, sourcePath));
   return manifest.pages[relativePath];
+}
+
+/**
+ * A content file's date: its Git date from Farm's manifest, none when Farm could not date it,
+ * else its modification time (a file added since the last commit, or no manifest at all).
+ * A deployed file's time says nothing about the page: Vercel stamps function files 2018-10-20.
+ */
+export function resolveFarmDocsSourceLastModified(
+  contentDir: string,
+  sourcePath: string,
+  manifest: FarmDocsLastModifiedManifest | null,
+): string | undefined {
+  const dated = resolveFarmDocsLastModified(contentDir, sourcePath, manifest);
+  if (dated) return dated;
+  const relativePath = normalizeRelativeContentPath(path.relative(contentDir, sourcePath));
+  if (manifest?.unknown.has(relativePath)) return undefined;
+  return fs.statSync(sourcePath).mtime.toISOString();
 }
 
 export function normalizeDocsFrontmatterLastmod(value: unknown): string | undefined {
@@ -160,7 +187,7 @@ export function loadDocsContent(contentDir: string, entry: string = "docs"): Con
 
       const slug = isIndex ? slugParts.join("/") : [...slugParts, baseName].join("/");
       const url = slug ? `/${entry}/${slug}` : `/${entry}`;
-      const agentDoc = isIndex ? readAgentDoc(dir) : undefined;
+      const agentDoc = isIndex ? readAgentDoc(absDir, dir, lastModifiedManifest) : undefined;
 
       const title =
         (data.title as string) ??
@@ -178,9 +205,7 @@ export function loadDocsContent(contentDir: string, entry: string = "docs"): Con
         icon: data.icon as string | undefined,
         sourcePath: full.replace(/\\/g, "/"),
         lastmod: normalizeDocsFrontmatterLastmod(data.lastmod),
-        lastModified:
-          resolveFarmDocsLastModified(absDir, full, lastModifiedManifest) ??
-          stat.mtime.toISOString(),
+        lastModified: resolveFarmDocsSourceLastModified(absDir, full, lastModifiedManifest),
         locale: typeof data.locale === "string" ? data.locale : undefined,
         framework: typeof data.framework === "string" ? data.framework : undefined,
         version: typeof data.version === "string" ? data.version : undefined,
@@ -204,17 +229,26 @@ export function loadDocsContent(contentDir: string, entry: string = "docs"): Con
   return pages;
 }
 
-function readAgentDoc(dir: string) {
+function readAgentDoc(
+  contentDir: string,
+  dir: string,
+  lastModifiedManifest: FarmDocsLastModifiedManifest | null,
+) {
   const agentPath = path.join(dir, "agent.md");
   if (!fs.existsSync(agentPath)) return undefined;
 
   const raw = fs.readFileSync(agentPath, "utf-8");
   const { content } = matter(raw);
   const agentRawContent = resolveDocsAudienceMdxContent(content, "agent");
+  const agentLastModified = resolveFarmDocsSourceLastModified(
+    contentDir,
+    agentPath,
+    lastModifiedManifest,
+  );
   return {
     agentContent: stripMarkdown(agentRawContent),
     agentRawContent,
-    agentLastModified: fs.statSync(agentPath).mtime.toISOString(),
+    ...(agentLastModified ? { agentLastModified } : {}),
   };
 }
 

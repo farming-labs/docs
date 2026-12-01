@@ -238,7 +238,9 @@ At runtime the docs server applies an additional, higher-priority source before 
 3. the filesystem modified date for the page source file
 4. no date, if none of the above is available
 
-The bundled manifest is a versioned JSON file with the shape `{ version: 1, pages: Record<path, ISO-date> }`. When the docs server finds this file in the content directory, it reads the manifest-provided date for each page first and only falls back to `stat.mtime` when no manifest entry exists. This makes the last-modified date stable across deployments and CI runs, because the bundled dates reflect the original Git history rather than the time files were copied during a redeploy.
+The bundled manifest is a versioned JSON file with the shape `{ version: 1, pages: Record<path, ISO-date>, unknown?: path[] }`. When the docs server finds this file in the content directory, it reads the manifest-provided date for each page first and only falls back to `stat.mtime` when no manifest entry exists. This makes the last-modified date stable across deployments and CI runs, because the bundled dates reflect the original Git history rather than the time files were copied during a redeploy. A page's `agent.md` is dated the same way.
+
+Farm lists a page under `unknown` when it is in Git but its last change predates a shallow clone's history, as on Vercel's default clone. Such a page has no date: no `Last updated` line, `dateModified`, `last_updated`, or `Last-Modified`. It never shows the build's checkout time, or the 2018-10-20 time Vercel gives files inside a function. To date every page, build from a full clone (`VERCEL_DEEP_CLONE=true` on Vercel).
 
 For preloaded adapters (Astro, SvelteKit, Nuxt, TanStack Start), include the manifest alongside your content files so the runtime can read it in serverless and static-friendly environments:
 
