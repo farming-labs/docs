@@ -55,3 +55,7 @@ The command writes `.farming-labs/sitemap-manifest.json` plus public sitemap fil
 `--manifest-only` is used. Lastmod dates come from `git log -1` for each page source path first,
 then filesystem mtime as a fallback. Preloaded adapters also use the manifest as the stable source
 for JSON-LD `dateModified`.
+
+On Farm.js the runtime dates pages and their `agent.md` from the bundled
+`.farm-docs-last-modified.json`. A page listed under `unknown` (last changed before a shallow
+clone's history) has no date, never the file time. Set `VERCEL_DEEP_CLONE=true` to date every page.

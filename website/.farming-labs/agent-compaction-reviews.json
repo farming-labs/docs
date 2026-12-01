@@ -120,12 +120,12 @@
     },
     {
       "route": "/docs/customization/sitemaps",
-      "sourceHash": "fnv1a64:c7044eb1f2aad586",
+      "sourceHash": "fnv1a64:ef717791d5800bbb",
       "settingsHash": "fnv1a64:0a67cd1f3384201a",
-      "outputHash": "fnv1a64:16f9a7f2ee819c77",
-      "reviewedAt": "2026-11-03T01:52:51.958Z",
-      "reviewedBy": "Codex",
-      "reason": "Compared the source with its last generated or reviewed revision, following the website content move. The functional change adds Farm.js applicability; migration icon changes do not alter machine guidance. Updated the compact applicability text and preserved the existing task, examples, verification, and recovery guidance."
+      "outputHash": "fnv1a64:3e143a87265f5f30",
+      "reviewedAt": "2026-12-01T02:07:57.095Z",
+      "reviewedBy": "KinfeMichael Tariku",
+      "reason": "Source now documents Farm's unknown manifest list and agent.md dating. Added one line with the runtime date rules and the VERCEL_DEEP_CLONE remedy; the rest of the compact guidance is unchanged."
     },
     {
       "route": "/docs/guides/adapter-agent-conformance",
