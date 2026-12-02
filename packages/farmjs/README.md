@@ -5,6 +5,8 @@ The official Farm.js runtime adapter for
 
 ## Install
 
+Use the adapter with Farm.js 0.2.x or with the existing 0.1 peer range (`^0.1.0-beta.106`).
+
 ```bash
 npm install @farming-labs/docs @farming-labs/farmjs @farming-labs/theme
 ```
