@@ -3,19 +3,28 @@
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-/** Mount on first use, then retain dialog state across closes. */
+/**
+ * Mount on first use, then retain dialog state across closes.
+ *
+ * `prepare` mounts the closed dialog early, once someone is about to open it. Its code then loads
+ * behind a blank fallback, and the first open renders the dialog itself. Opening before that code
+ * loads shows the loading shell, which React keeps up for at least 300ms; swapping it for the
+ * dialog also restarts the backdrop.
+ */
 export function DeferredDialog({
   open,
+  prepare = false,
   onOpenChange,
   children,
 }: {
   open: boolean;
+  prepare?: boolean;
   onOpenChange: (open: boolean, trigger: "escape" | "overlay" | "button") => void;
   children: ReactNode;
 }) {
   const [hasOpened, setHasOpened] = useState(open);
   if (open && !hasOpened) setHasOpened(true);
-  if (!open && !hasOpened) return null;
+  if (!open && !hasOpened && !prepare) return null;
 
   return (
     <DialogBoundary fallback={open ? <LoadingDialog failed onOpenChange={onOpenChange} /> : null}>
