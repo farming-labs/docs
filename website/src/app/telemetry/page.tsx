@@ -1,9 +1,9 @@
 import type { Metadata } from "@farm.js/core";
 import { notFound } from "@farm.js/core/navigation";
-import { isLocalDocsTelemetryOrigin, normalizeDocsTelemetryOrigin } from "@farming-labs/docs";
 import { Prisma } from "@prisma/client";
 import { Activity, AlertTriangle, ChevronDown, Database, Fingerprint, Globe2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { isHiddenTelemetrySite, isPreviewDeploymentEnvironment } from "@/lib/telemetry-sites";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -74,6 +74,7 @@ type TelemetryData =
       eventsLast24h: number;
       uniqueIdentities: number;
       uniqueSites: number;
+      hiddenSites: number;
       recentEvents: RecentTelemetryEvent[];
       eventTypes: GroupCount[];
       frameworks: GroupCount[];
@@ -215,25 +216,61 @@ async function loadTelemetryData(limit: number, siteLimit: number): Promise<Tele
       distinct: ["siteOrigin"],
       select: { siteOrigin: true },
     });
+    const distinctEnvironments = await prisma.docsTelemetryEvent.findMany({
+      where: { deploymentEnvironment: { not: null } },
+      distinct: ["deploymentEnvironment"],
+      select: { deploymentEnvironment: true },
+    });
     const excludedSiteOrigins = distinctSites
       .map((site) => site.siteOrigin)
       .filter(
-        (origin): origin is string =>
-          typeof origin === "string" &&
-          (!normalizeDocsTelemetryOrigin(origin) || isLocalDocsTelemetryOrigin(origin)),
+        (origin): origin is string => typeof origin === "string" && isHiddenTelemetrySite(origin),
       );
-    const visibleTelemetryWhere: Prisma.DocsTelemetryEventWhereInput =
-      excludedSiteOrigins.length > 0
-        ? {
-            OR: [{ siteOrigin: null }, { siteOrigin: { notIn: excludedSiteOrigins } }],
-          }
-        : {};
+    // Previews can report a production siteOrigin, so their deployment environment is checked too.
+    const excludedEnvironments = distinctEnvironments
+      .map((event) => event.deploymentEnvironment)
+      .filter(
+        (environment): environment is string =>
+          typeof environment === "string" && isPreviewDeploymentEnvironment(environment),
+      );
+    const visibleTelemetryWhere: Prisma.DocsTelemetryEventWhereInput = {
+      AND: [
+        ...(excludedSiteOrigins.length > 0
+          ? [{ OR: [{ siteOrigin: null }, { siteOrigin: { notIn: excludedSiteOrigins } }] }]
+          : []),
+        ...(excludedEnvironments.length > 0
+          ? [
+              {
+                OR: [
+                  { deploymentEnvironment: null },
+                  { deploymentEnvironment: { notIn: excludedEnvironments } },
+                ],
+              },
+            ]
+          : []),
+      ],
+    };
+    const visibleTelemetrySqlFilters = [
+      ...(excludedSiteOrigins.length > 0
+        ? [
+            Prisma.sql`AND (
+              "DocsTelemetryEvent"."siteOrigin" IS NULL
+              OR "DocsTelemetryEvent"."siteOrigin" NOT IN (${Prisma.join(excludedSiteOrigins)})
+            )`,
+          ]
+        : []),
+      ...(excludedEnvironments.length > 0
+        ? [
+            Prisma.sql`AND (
+              "DocsTelemetryEvent"."deploymentEnvironment" IS NULL
+              OR "DocsTelemetryEvent"."deploymentEnvironment" NOT IN (${Prisma.join(excludedEnvironments)})
+            )`,
+          ]
+        : []),
+    ];
     const visibleTelemetrySql =
-      excludedSiteOrigins.length > 0
-        ? Prisma.sql`AND (
-            "DocsTelemetryEvent"."siteOrigin" IS NULL
-            OR "DocsTelemetryEvent"."siteOrigin" NOT IN (${Prisma.join(excludedSiteOrigins)})
-          )`
+      visibleTelemetrySqlFilters.length > 0
+        ? Prisma.join(visibleTelemetrySqlFilters, " ")
         : Prisma.empty;
 
     const totalEvents = await prisma.docsTelemetryEvent.count({ where: visibleTelemetryWhere });
@@ -381,6 +418,7 @@ async function loadTelemetryData(limit: number, siteLimit: number): Promise<Tele
       eventsLast24h,
       uniqueIdentities: distinctIdentities.length,
       uniqueSites: sites.length,
+      hiddenSites: excludedSiteOrigins.length,
       recentEvents,
       eventTypes: toGroupCounts(eventTypeGroups, "eventType", "unknown"),
       frameworks: toGroupCounts(frameworkGroups, "framework", "unknown"),
@@ -545,10 +583,12 @@ function GroupTable({
 function SiteTrafficTable({
   sites,
   totalCount,
+  hiddenCount,
   loadMoreHref,
 }: {
   sites: SiteTrafficCount[];
   totalCount: number;
+  hiddenCount: number;
   loadMoreHref?: string;
 }) {
   return (
@@ -611,6 +651,9 @@ function SiteTrafficTable({
       <div className="flex flex-col gap-3 border-t border-neutral-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
         <p className="font-mono text-[11px] text-neutral-500 dark:text-white/45">
           Showing {formatNumber(sites.length)} of {formatNumber(totalCount)} sites
+          {hiddenCount > 0
+            ? ` · ${formatNumber(hiddenCount)} preview, dev, and local origins hidden`
+            : null}
         </p>
         {loadMoreHref ? (
           <a
@@ -725,6 +768,7 @@ export default async function TelemetryPage({ searchParams }: TelemetryPageProps
           <SiteTrafficTable
             sites={data.topSites}
             totalCount={data.uniqueSites}
+            hiddenCount={data.hiddenSites}
             loadMoreHref={loadMoreSitesHref}
           />
           <GroupTable
