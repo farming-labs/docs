@@ -75,14 +75,17 @@ function flattenCascadeLayers(css) {
   return normalizeGeneratedCss(root.toString());
 }
 
-async function buildBundle(name, files) {
+function resolveStylesheet(file) {
+  return file.startsWith("fumadocs-ui/")
+    ? resolveCssImport(file, path.join(stylesDir, "index.css"))
+    : path.join(stylesDir, file);
+}
+
+async function inlineBundle(name, files) {
   const parts = [];
 
   for (const file of files) {
-    const filePath = file.startsWith("fumadocs-ui/")
-      ? resolveCssImport(file, path.join(stylesDir, "index.css"))
-      : path.join(stylesDir, file);
-    parts.push(await inlineCss(filePath));
+    parts.push(await inlineCss(resolveStylesheet(file)));
   }
 
   const css = normalizeGeneratedCss(parts.join("\n"));
@@ -90,14 +93,49 @@ async function buildBundle(name, files) {
     throw new Error(`Generated bundle ${name} still contains @import rules`);
   }
 
-  await writeFile(path.join(bundlesDir, `${name}.css`), css);
+  return css;
+}
+
+/**
+ * Fumadocs ships its stylesheet compiled, so the app's own Tailwind never sees the `@theme` tokens
+ * Fumadocs declares and generates no `fd-*` utilities (`bg-fd-card`, `dark:text-fd-primary`,
+ * `animate-fd-fade-in`) for the app's components. Declaring the same tokens as `@theme reference`
+ * makes Tailwind generate those utilities on the `--color-fd-*` variables the compiled stylesheet
+ * and the active theme set, without emitting a second copy of the variables.
+ */
+async function fumadocsThemeReference() {
+  const declarations = [];
+
+  for (const file of ["fumadocs-ui/css/lib/default-colors.css", "fumadocs-ui/css/lib/base.css"]) {
+    const root = postcss.parse(await readFile(resolveStylesheet(file), "utf8"));
+    root.walkAtRules("theme", (rule) => {
+      rule.each((node) => {
+        if (node.type === "decl" && node.prop.startsWith("--")) {
+          declarations.push(`  ${node.prop}: ${node.value};`);
+        }
+      });
+    });
+  }
+
+  if (declarations.length === 0) {
+    throw new Error("Found no @theme tokens in fumadocs-ui");
+  }
+
+  return `@theme reference {\n${declarations.join("\n")}\n}\n`;
 }
 
 await mkdir(bundlesDir, { recursive: true });
 
-await buildBundle("shared-framework", ["fumadocs-ui/dist/style.css", "base.css", "framework.css"]);
-
-const sharedFrameworkCss = await readFile(path.join(bundlesDir, "shared-framework.css"), "utf8");
+const sharedFrameworkCss = await inlineBundle("shared-framework", [
+  "fumadocs-ui/dist/style.css",
+  "base.css",
+  "framework.css",
+]);
+await writeFile(
+  path.join(bundlesDir, "shared-framework.css"),
+  `${sharedFrameworkCss}\n${await fumadocsThemeReference()}`,
+);
+// The browser bundle never passes through Tailwind, so it gets no `@theme` block.
 await writeFile(
   path.join(bundlesDir, "browser-framework.css"),
   flattenCascadeLayers(sharedFrameworkCss),
