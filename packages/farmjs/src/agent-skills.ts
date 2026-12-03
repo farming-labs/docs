@@ -1,11 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import {
-  loadDocsConfigModule,
-  readDocsAppVersion,
-  renderDocsAgentSkillsBundle,
-  resolveConfiguredAgentSkillsSync,
-} from "@farming-labs/docs/build";
 import type { Plugin, ResolvedConfig } from "vite";
 
 const AGENT_SKILLS_BUNDLE_MODULE = "@farming-labs/docs/agent-skills-bundle";
@@ -40,6 +34,13 @@ export function docsAgentSkillsBundle(options: FarmDocsAgentSkillsOptions = {}):
   let source: Promise<string> | undefined;
 
   async function renderBundle(): Promise<string> {
+    // Only a build renders the bundle, so `withDocs()` does not load the docs build helpers.
+    const {
+      loadDocsConfigModule,
+      readDocsAppVersion,
+      renderDocsAgentSkillsBundle,
+      resolveConfiguredAgentSkillsSync,
+    } = await import("@farming-labs/docs/build");
     const appVersion = readDocsAppVersion(root);
     let loaded: Awaited<ReturnType<typeof loadDocsConfigModule>>;
     try {

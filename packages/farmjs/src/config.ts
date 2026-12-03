@@ -6,7 +6,7 @@ import {
   type FarmDocsRuntimeAdapter,
 } from "./runtime.js";
 import { docsShell } from "./shell-plugin.js";
-import { docsMdx, type FarmDocsCodeBlockThemes } from "./vite.js";
+import { docsMdx, type FarmDocsCodeBlockThemes } from "./vite-plugin.js";
 
 interface FarmViteConfigLike {
   plugins?: unknown[];

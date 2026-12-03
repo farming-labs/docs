@@ -36,7 +36,7 @@ export {
   resolveFarmDocsCodeBlockThemes,
   type FarmDocsCodeBlockThemes,
   type FarmDocsMdxOptions,
-} from "./vite.js";
+} from "./vite-plugin.js";
 export {
   FARM_DOCS_ADAPTER_ID,
   FARM_DOCS_ADAPTER_PROTOCOL,
