@@ -460,6 +460,30 @@ function docsServerReact(): Plugin {
   };
 }
 
+/** The module the docs UI imports its page loaders from. */
+const FARM_DOCS_PAGE_LOADERS_ID = "virtual:farming-labs-farmjs/page-loaders";
+
+/**
+ * The app's Markdown pages, one lazy loader each, so a page downloads only the Markdown it shows.
+ *
+ * The glob lives here, in the app's own module graph, rather than in this package's UI. Vite
+ * prebundles the UI as a dependency and serves it under a `?v=` hash with a year-long immutable
+ * cache, and that hash covers the lockfile and config, not which pages exist: a glob inside the UI
+ * stays cached after a page is added, even across dev server restarts, and the new page shows
+ * "Page module missing". Kept out of prebundling, this module is served for revalidation, and
+ * Vite updates it when a page is added or removed.
+ */
+function docsPageLoaders(): Plugin {
+  const resolvedId = `\0${FARM_DOCS_PAGE_LOADERS_ID}`;
+  return {
+    name: "farming-labs-farmjs-page-loaders",
+    config: () => ({ optimizeDeps: { exclude: [FARM_DOCS_PAGE_LOADERS_ID] } }),
+    resolveId: (id) => (id === FARM_DOCS_PAGE_LOADERS_ID ? resolvedId : null),
+    load: (id) =>
+      id === resolvedId ? 'export default import.meta.glob("/**/*.{md,mdx}");\n' : null,
+  };
+}
+
 export function docsMdx(options: FarmDocsMdxOptions = {}): PluginOption {
   const aliases = resolveWorkspaceAliases();
   const codeBlockThemes = resolveFarmDocsCodeBlockThemes(options.codeBlockThemes);
@@ -581,6 +605,7 @@ export function docsMdx(options: FarmDocsMdxOptions = {}): PluginOption {
     },
     cachedCompiler,
     docsServerReact(),
+    docsPageLoaders(),
   ];
 }
 

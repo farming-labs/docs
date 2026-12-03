@@ -23,6 +23,7 @@ export default defineConfig({
       "@farming-labs/theme/client-hooks": resolve(rootDir, "../fumadocs/src/docs-client-hooks.tsx"),
       "@farming-labs/theme/browser": resolve(rootDir, "../fumadocs/src/browser.tsx"),
       "@farming-labs/theme/mdx": resolve(rootDir, "../fumadocs/src/mdx.ts"),
+      "virtual:farming-labs-farmjs/page-loaders": resolve(rootDir, "test/page-loaders.ts"),
     },
   },
   test: {

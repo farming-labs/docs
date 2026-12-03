@@ -11,12 +11,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { DocsConfig } from "@farming-labs/docs";
 import type { DocsServerLoadResult } from "./server.js";
 import { getFarmDocsMDXComponents } from "./page.js";
-import { createFarmDocsPageModules, type FarmDocsMdxModule } from "./page-modules.js";
+import { createFarmDocsPageModules } from "./page-modules.js";
 import type { FarmDocsTocItem } from "./universal-ui.js";
+import pageLoaders from "virtual:farming-labs-farmjs/page-loaders";
 
-const pageModules = createFarmDocsPageModules(
-  import.meta.glob<FarmDocsMdxModule>("/**/*.{md,mdx}"),
-);
+const pageModules = createFarmDocsPageModules(pageLoaders);
 
 export async function renderFarmDocsContentHtml(
   config: DocsConfig,

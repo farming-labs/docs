@@ -11,14 +11,11 @@ import {
 import { restoreUnserializableValues, selectDocsRootModuleValue } from "./config-values.js";
 import FarmDocsShell from "@farming-labs/farmjs/shell";
 import { FarmDocsPageRenderer } from "./page.js";
-import { createFarmDocsPageModules, type FarmDocsMdxModule } from "./page-modules.js";
+import { createFarmDocsPageModules } from "./page-modules.js";
+import pageLoaders from "virtual:farming-labs-farmjs/page-loaders";
 
-// One chunk per Markdown page, loaded only for the page being shown. An eager
-// glob here put every page of the site in the bundle of every page that
-// hydrates docs.
-const pageModules = createFarmDocsPageModules(
-  import.meta.glob<FarmDocsMdxModule>("/**/*.{md,mdx}"),
-);
+// One chunk per Markdown page, loaded only for the page being shown.
+const pageModules = createFarmDocsPageModules(pageLoaders);
 
 /**
  * Load the compiled Markdown a page renders. Call it before rendering
