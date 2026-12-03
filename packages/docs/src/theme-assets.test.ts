@@ -37,4 +37,21 @@ describe("built-in theme assets", () => {
     expect(source).toContain(".fd-page-nav-card:focus-visible");
     expect(source).toContain("border: 1px solid var(--fd-shadcn-soft-border) !important");
   });
+
+  it("leaves inline code inside not-prose to the component that renders it", () => {
+    const source = readFileSync(
+      fileURLToPath(new URL("../styles/themes/shadcn.css", import.meta.url)),
+      "utf8",
+    );
+    // Every rule that styles inline code, by its selector list.
+    const inlineCodeSelectors = [...source.matchAll(/([^{}]+)\{[^{}]*\}/g)]
+      .map(([, prelude]) => prelude.replace(/\/\*[\s\S]*?\*\//g, "").trim())
+      .filter((prelude) => prelude.includes(":not(pre) > code"))
+      .flatMap((prelude) => prelude.split(/,\s*(?![^(]*\))/));
+
+    expect(inlineCodeSelectors.length).toBeGreaterThan(0);
+    for (const selector of inlineCodeSelectors) {
+      expect(selector).toContain(":not(:where(.not-prose, .not-prose *))");
+    }
+  });
 });
