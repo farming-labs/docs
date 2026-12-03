@@ -1240,9 +1240,10 @@ figure.shiki figcaption {
   padding: 0 !important;
 }
 
-article :not(pre) > code,
-.fd-docs-content :not(pre) > code,
-:is(.fd-ai-bubble-ai, .fd-ai-fm-msg-content) :not(pre) > code {
+/* Inline code in prose. Code inside `not-prose` belongs to a component, which styles it. */
+article :not(pre) > code:not(:where(.not-prose, .not-prose *)),
+.fd-docs-content :not(pre) > code:not(:where(.not-prose, .not-prose *)),
+:is(.fd-ai-bubble-ai, .fd-ai-fm-msg-content) :not(pre) > code:not(:where(.not-prose, .not-prose *)) {
   border: 0 !important;
   border-radius: calc(var(--radius) * 0.5) !important;
   background: color-mix(in oklab, var(--color-fd-muted) 48%, transparent) !important;
