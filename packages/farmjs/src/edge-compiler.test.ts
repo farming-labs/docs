@@ -65,6 +65,10 @@ describe("compileFarmDocsEdgeManifest", () => {
     expect(JSON.parse(manifest.navigation["/docs/guide"]!.body)).toMatchObject({
       data: { title: "Guide", url: "/docs/guide" },
     });
+    // Client navigation asks the data URL first; the snapshot answers it by path.
+    expect(JSON.parse(manifest.routes["/docs/guide/__farm_docs_data.json"]!.body)).toEqual(
+      JSON.parse(manifest.navigation["/docs/guide"]!.body),
+    );
     expect(manifest.api.markdown.guide?.body).toContain("# Guide");
     for (const [alias, canonical] of [
       ["/AGENT.md", "/AGENTS.md"],

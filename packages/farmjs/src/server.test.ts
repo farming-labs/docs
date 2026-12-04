@@ -10,7 +10,7 @@ import {
   listFarmDocsPages,
   listFarmDocsRoutes,
 } from "./server.js";
-import { FARM_DOCS_NAVIGATION_HEADER } from "./runtime.js";
+import { FARM_DOCS_NAVIGATION_HEADER, getFarmDocsPageDataPath } from "./runtime.js";
 
 const config = {
   entry: "docs",
@@ -800,6 +800,17 @@ describe("createFarmDocsRuntimeHandler", () => {
       isPathGuarded: (pathname) => guardsPage(pathname) || pathname === "/docs/secret.md",
     });
     expect(await text(coversMarkdown, "/docs/secret.md")).toContain("launch codes");
+    // The page's navigation data answers only where the guard runs too: a guard on the page's
+    // own URL alone leaves the data URL unguarded, so it answers as a missing page.
+    const pageOnly = createFarmDocsRuntimeHandler(guardedConfig, {
+      isPathGuarded: (pathname) => pathname === "/docs/secret",
+    });
+    expect(await text(pageOnly, "/docs/secret/__farm_docs_data.json")).toBe(
+      await text(pageOnly, "/docs/missing/__farm_docs_data.json"),
+    );
+    expect(await text(handler, "/docs/secret/__farm_docs_data.json")).toMatch(
+      /^200 .*"url":"\/docs\/secret"/,
+    );
   });
 
   it("lists the docs MCP endpoint with the host's AI catalog", () => {
@@ -1155,6 +1166,60 @@ openGraph:
         sourcePath: "/docs/guides.md",
       },
     });
+  });
+
+  it("answers a page's navigation data at a URL a build can write as a file", async () => {
+    const handler = createFarmDocsRuntimeHandler(
+      {
+        ...config,
+        _preloadedContent: {
+          ...config._preloadedContent,
+          "/docs/guides.md": `---\ntitle: Guides\n---\n# Guides`,
+        },
+      },
+      {
+        clientEntry: "/farm-client.js",
+        loadReactModule: async () => ({
+          FarmDocsPage: ({ data }) => createElement("main", null, data.title),
+        }),
+      },
+    );
+
+    expect(getFarmDocsPageDataPath("/docs/guides")).toBe("/docs/guides/__farm_docs_data.json");
+    expect(getFarmDocsPageDataPath("/")).toBe("/__farm_docs_data.json");
+
+    const response = await handler(
+      new Request(`https://farm.example${getFarmDocsPageDataPath("/docs/guides")}`),
+    );
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toContain("application/json");
+    // Unlike the header-selected answer at the page's URL, it can be cached by URL.
+    expect(response?.headers.get("cache-control")).toBe(
+      "public, s-maxage=60, stale-while-revalidate=300",
+    );
+    expect(response?.headers.get("vary")).toBeNull();
+    // The same data the page's own URL answers to a navigation request.
+    const viaHeader = await handler(
+      new Request("https://farm.example/docs/guides", {
+        headers: { Accept: "application/json", [FARM_DOCS_NAVIGATION_HEADER]: "1" },
+      }),
+    );
+    expect(await response?.json()).toEqual(await viaHeader?.json());
+
+    const head = await handler(
+      new Request("https://farm.example/docs/guides/__farm_docs_data.json", { method: "HEAD" }),
+    );
+    expect(head?.status).toBe(200);
+    expect(await head?.text()).toBe("");
+
+    const missing = await handler(
+      new Request("https://farm.example/docs/missing/__farm_docs_data.json"),
+    );
+    expect(missing?.status).toBe(404);
+    // Outside the docs, the name means nothing to the docs runtime.
+    expect(
+      await handler(new Request("https://farm.example/blog/__farm_docs_data.json")),
+    ).toBeNull();
   });
 
   it("keeps a page's Markdown source out of the browser's page data", async () => {

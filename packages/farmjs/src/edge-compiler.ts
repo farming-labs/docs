@@ -10,7 +10,7 @@ import { createElement, type ComponentType } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { loadDocsContent } from "./content.js";
 import { FarmDocsPageRenderer } from "./page.js";
-import { FARM_DOCS_NAVIGATION_HEADER } from "./runtime.js";
+import { FARM_DOCS_NAVIGATION_HEADER, getFarmDocsPageDataPath } from "./runtime.js";
 import { createFarmDocsRuntimeHandler } from "./server.js";
 import { loadFarmDocsMdxCompileOptions } from "./vite.js";
 
@@ -229,6 +229,7 @@ export async function compileFarmDocsEdgeManifest(
       headers: { [FARM_DOCS_NAVIGATION_HEADER]: "1" },
     });
     await compileRoute(routes, `${pathname}.md`, handler, absolutePaths);
+    await compileRoute(routes, getFarmDocsPageDataPath(pathname), handler, absolutePaths);
 
     const response = await handler(
       new Request(

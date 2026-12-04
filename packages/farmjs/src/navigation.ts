@@ -1,6 +1,6 @@
 import type { DocsConfig } from "@farming-labs/docs";
 import type { FarmDocsPageData } from "./server.js";
-import { FARM_DOCS_NAVIGATION_HEADER } from "./runtime.js";
+import { FARM_DOCS_NAVIGATION_HEADER, getFarmDocsPageDataPath } from "./runtime.js";
 
 export interface FarmDocsNavigationOptions {
   history: "push" | "replace" | "none";
@@ -112,14 +112,25 @@ export function createFarmDocsNavigator(input: {
     input.environment.setPending(true);
 
     try {
-      const response = await input.environment.fetch(url.href, {
-        cache: "no-store",
-        headers: {
-          Accept: "application/json",
-          [FARM_DOCS_NAVIGATION_HEADER]: "1",
-        },
+      // A prerendered page has its data in a file beside it; fetching that skips the page's
+      // HTML. A server that does not answer it, or a page whose guard does not cover it, falls
+      // back to asking the page's own URL for its data.
+      const dataUrl = new URL(getFarmDocsPageDataPath(url.pathname), url);
+      let response = await input.environment.fetch(dataUrl.href, {
+        cache: "no-cache",
+        headers: { Accept: "application/json" },
         signal: nextRequest.controller.signal,
       });
+      if (!response.ok) {
+        response = await input.environment.fetch(url.href, {
+          cache: "no-store",
+          headers: {
+            Accept: "application/json",
+            [FARM_DOCS_NAVIGATION_HEADER]: "1",
+          },
+          signal: nextRequest.controller.signal,
+        });
+      }
       if (!response.ok) {
         throw new Error(`Farm docs navigation returned ${response.status}.`);
       }

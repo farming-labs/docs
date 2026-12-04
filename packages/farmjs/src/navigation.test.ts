@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { DocsConfig } from "@farming-labs/docs";
 import { createFarmDocsRuntimeHandler, type DocsServerLoadResult } from "./server.js";
 import { createFarmDocsNavigator, type FarmDocsNavigationEnvironment } from "./navigation.js";
-import { FARM_DOCS_NAVIGATION_HEADER } from "./runtime.js";
+import { FARM_DOCS_NAVIGATION_HEADER, getFarmDocsPagePathFromDataPath } from "./runtime.js";
+
+/** The page a request is for, whether it asked the page's data file or the page itself. */
+const requestedPage = (url: string) => {
+  const pathname = new URL(url).pathname;
+  return getFarmDocsPagePathFromDataPath(pathname) ?? pathname;
+};
 
 function page(url: string, title: string): DocsServerLoadResult {
   return {
@@ -88,13 +94,10 @@ describe("createFarmDocsNavigator", () => {
     expect(test.data).toEqual([]);
     expect(test.history).toEqual([]);
     expect(fetchImpl).toHaveBeenCalledWith(
-      "https://docs.example/docs/guides",
+      "https://docs.example/docs/guides/__farm_docs_data.json",
       expect.objectContaining({
-        cache: "no-store",
-        headers: {
-          Accept: "application/json",
-          [FARM_DOCS_NAVIGATION_HEADER]: "1",
-        },
+        cache: "no-cache",
+        headers: { Accept: "application/json" },
       }),
     );
 
@@ -112,7 +115,7 @@ describe("createFarmDocsNavigator", () => {
 
   it("restores page data on back and forward navigation without writing history again", async () => {
     const fetchImpl = vi.fn(async (url: string) => {
-      const pathname = new URL(url).pathname;
+      const pathname = requestedPage(url);
       return Response.json({
         data: page(pathname, pathname === "/docs/guides" ? "Guides" : "Overview"),
       });
@@ -235,7 +238,7 @@ describe("createFarmDocsNavigator", () => {
     const finish = new Map<string, () => void>();
     const test = harness(
       async (url) => {
-        const pathname = new URL(url).pathname;
+        const pathname = requestedPage(url);
         return Response.json({ data: page(pathname, pathname) });
       },
       (next) =>
@@ -264,6 +267,32 @@ describe("createFarmDocsNavigator", () => {
 
     expect(test.data.map((entry) => entry.page.url)).toEqual(["/docs/fast"]);
     expect(test.history).toEqual([{ mode: "push", url: "https://docs.example/docs/fast" }]);
+  });
+
+  it("asks the page's own URL for its data when the data file does not answer", async () => {
+    const fetchImpl = vi.fn<FarmDocsNavigationEnvironment["fetch"]>(async (url) =>
+      new URL(url).pathname.endsWith("/__farm_docs_data.json")
+        ? Response.json({ error: "Documentation page not found." }, { status: 404 })
+        : Response.json({ data: page("/docs/guides", "Guides") }),
+    );
+    const test = harness(fetchImpl);
+
+    await test.navigator.navigate("/docs/guides", {
+      history: "push",
+      scroll: true,
+      fallback: "assign",
+    });
+
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      "https://docs.example/docs/guides/__farm_docs_data.json",
+      "https://docs.example/docs/guides",
+    ]);
+    expect(fetchImpl.mock.calls[1]?.[1]).toMatchObject({
+      cache: "no-store",
+      headers: { Accept: "application/json", [FARM_DOCS_NAVIGATION_HEADER]: "1" },
+    });
+    expect(test.data[0]?.page.title).toBe("Guides");
+    expect(test.assigned).toEqual([]);
   });
 
   it("shows a prerendered page from the HTML a static file answers with", async () => {

@@ -128,8 +128,12 @@ export default withDocs(defineConfig({ docs: { prerender: true } }));
 Farm asks the adapter's server entry for its page list (`listFarmDocsPages`).
 Prerendered pages link their Markdown copy relative to the page, or under the
 configured `sitemap`, `llmsTxt`, or `robots` `baseUrl`, so social cards need
-that base URL to stay absolute. Client navigation reads a static page's data
-from its HTML. A static file cannot negotiate `Accept: text/markdown`, so agents
+that base URL to stay absolute. Client navigation fetches a page's data from
+`<page>/__farm_docs_data.json` (`getFarmDocsPageDataPath`), which a Farm build
+that supports it writes beside each prerendered page; otherwise the server
+answers that URL, and an older static page's data is read from its HTML. A guarded
+page's data answers only where its path guard covers that URL too. A static file
+cannot negotiate `Accept: text/markdown`, so agents
 use the `.md` URL the page links to. Markdown, search, `llms.txt`, and MCP keep
 rendering on request.
 

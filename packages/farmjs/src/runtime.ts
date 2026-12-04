@@ -21,6 +21,25 @@ export const FARM_DOCS_ADAPTER_CAPABILITIES = Object.freeze(["guarded-pages"] as
 /** Internal request marker used by the client runtime for page-data navigation. */
 export const FARM_DOCS_NAVIGATION_HEADER = "x-farm-docs-navigation" as const;
 
+/** The file, beside each docs page, that holds the page's data for client navigation. */
+const FARM_DOCS_PAGE_DATA_FILE = "__farm_docs_data.json";
+
+/**
+ * The URL of a docs page's navigation data, such as `/docs/guide/__farm_docs_data.json`.
+ * A build that prerenders the page can write this file beside it, so navigating to the page
+ * downloads its data instead of its whole HTML.
+ */
+export function getFarmDocsPageDataPath(pathname: string): string {
+  return `${pathname.replace(/\/+$/, "")}/${FARM_DOCS_PAGE_DATA_FILE}`;
+}
+
+/** The page a navigation-data URL belongs to, or null when the URL is not one. */
+export function getFarmDocsPagePathFromDataPath(pathname: string): string | null {
+  const suffix = `/${FARM_DOCS_PAGE_DATA_FILE}`;
+  if (!pathname.endsWith(suffix)) return null;
+  return pathname.slice(0, -suffix.length) || "/";
+}
+
 /** The React docs UI this package ships. */
 export const FARM_DOCS_REACT_UI = "@farming-labs/farmjs/react" as const;
 
