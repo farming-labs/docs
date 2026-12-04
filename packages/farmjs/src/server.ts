@@ -134,8 +134,14 @@ import {
   createFarmDocsResponseCache,
   FARM_DOCS_RESPONSE_CACHE_MAX_SIZE,
 } from "./response-cache.js";
-import { FARM_DOCS_NAVIGATION_HEADER } from "./runtime.js";
+import {
+  FARM_DOCS_NAVIGATION_HEADER,
+  getFarmDocsPagePathFromDataPath,
+  getFarmDocsPageDataPath,
+} from "./runtime.js";
 export { createFarmjsApiReference } from "./api-reference.js";
+// Farm core reads this from the server entry, to prerender each page's data beside the page.
+export { getFarmDocsPageDataPath };
 
 const FARM_DOCS_BROWSER_CSS_PATH = "/__farm_docs/browser.css";
 const FARM_DOCS_BROWSER_CSS_LAYER = "farm-docs-adapter";
@@ -3371,6 +3377,36 @@ function createFarmDocsSingleRuntimeHandler(
     return JSON.stringify({ data: toFarmDocsPageData(await docsServer.load({ pathname })) });
   }
 
+  async function respondWithNavigationData(
+    pathname: string,
+    method: string,
+    headers: Record<string, string>,
+  ): Promise<Response> {
+    try {
+      const body = cachedResponse
+        ? await cachedResponse(
+            `navigation\0${pathname}`,
+            () => renderNavigationBody(pathname),
+            (value) => value.length,
+          )
+        : await renderNavigationBody(pathname);
+      return new Response(method.toUpperCase() === "HEAD" ? null : body, {
+        headers: { "Content-Type": "application/json", ...headers },
+      });
+    } catch (error) {
+      const status =
+        error &&
+        typeof error === "object" &&
+        typeof (error as { status?: unknown }).status === "number"
+          ? (error as { status: number }).status
+          : 500;
+      if (status === 404) {
+        return Response.json({ error: "Documentation page not found." }, { status });
+      }
+      throw error;
+    }
+  }
+
   return async function handleFarmDocsRuntimeRequest(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
     if (url.pathname === FARM_DOCS_BROWSER_CSS_PATH) {
@@ -3386,38 +3422,30 @@ function createFarmDocsSingleRuntimeHandler(
       );
     }
 
+    const dataPagePath = getFarmDocsPagePathFromDataPath(url.pathname);
+    if (dataPagePath !== null) {
+      const pageUrl = new URL(url);
+      pageUrl.pathname = dataPagePath;
+      if (isDocsPageRequest(runtimeConfig, new Request(pageUrl, { method: request.method }))) {
+        // A guarded page's data answers only where its guard also ran, as its `.md` does.
+        if (options.isPathGuarded?.(dataPagePath) && !options.isPathGuarded(url.pathname)) {
+          return Response.json({ error: "Documentation page not found." }, { status: 404 });
+        }
+        return respondWithNavigationData(dataPagePath, request.method, {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        });
+      }
+    }
+
     if (
       request.method.toUpperCase() === "GET" &&
       request.headers.get(FARM_DOCS_NAVIGATION_HEADER) === "1" &&
       isDocsPageRequest(runtimeConfig, request)
     ) {
-      try {
-        const body = cachedResponse
-          ? await cachedResponse(
-              `navigation\0${url.pathname}`,
-              () => renderNavigationBody(url.pathname),
-              (value) => value.length,
-            )
-          : await renderNavigationBody(url.pathname);
-        return new Response(body, {
-          headers: {
-            "Content-Type": "application/json",
-            "Cache-Control": "no-store",
-            Vary: FARM_DOCS_NAVIGATION_HEADER,
-          },
-        });
-      } catch (error) {
-        const status =
-          error &&
-          typeof error === "object" &&
-          typeof (error as { status?: unknown }).status === "number"
-            ? (error as { status: number }).status
-            : 500;
-        if (status === 404) {
-          return Response.json({ error: "Documentation page not found." }, { status });
-        }
-        throw error;
-      }
+      return respondWithNavigationData(url.pathname, "GET", {
+        "Cache-Control": "no-store",
+        Vary: FARM_DOCS_NAVIGATION_HEADER,
+      });
     }
 
     if (!isHtmlDocsPageRequest(runtimeConfig, request)) {
