@@ -22,6 +22,7 @@ export {
   createFarmDocsMultiRuntimeHandler,
   type DocsServer,
   type DocsServerLoadResult,
+  type FarmDocsPageData,
   type FarmDocsClientRenderer,
   type FarmDocsHydrateInput,
   type FarmDocsPageProps,

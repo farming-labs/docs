@@ -7,7 +7,7 @@ import {
   type BrowserNavigationAdapter,
 } from "@farming-labs/theme/browser";
 import { getMDXComponents, type GetMDXComponentsOptions } from "@farming-labs/theme/mdx";
-import type { DocsServerLoadResult } from "./server.js";
+import type { FarmDocsPageData } from "./server.js";
 import { themeOptionsFromConfig } from "./theme.js";
 
 function renderConfiguredIcon(value: unknown): ReactNode {
@@ -44,7 +44,7 @@ function withRenderableIcons(config: DocsConfig): DocsConfig {
 
 export interface FarmDocsPageRendererProps {
   config: DocsConfig;
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
   Content?: ComponentType<any> | null;
   navigation?: BrowserNavigationAdapter;
 }

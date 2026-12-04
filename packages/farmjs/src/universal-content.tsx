@@ -9,7 +9,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DocsConfig } from "@farming-labs/docs";
-import type { DocsServerLoadResult } from "./server.js";
+import type { FarmDocsPageData } from "./server.js";
 import { getFarmDocsMDXComponents } from "./page.js";
 import { createFarmDocsPageModules } from "./page-modules.js";
 import type { FarmDocsTocItem } from "./universal-ui.js";
@@ -19,7 +19,7 @@ const pageModules = createFarmDocsPageModules(pageLoaders);
 
 export async function renderFarmDocsContentHtml(
   config: DocsConfig,
-  data: DocsServerLoadResult,
+  data: FarmDocsPageData,
 ): Promise<string> {
   await pageModules.load(data);
   const Content = pageModules.get(data)?.default;

@@ -320,6 +320,20 @@ export interface DocsServerLoadResult {
   structuredData: string;
 }
 
+/**
+ * A page as a docs UI renders it, on the server and in the browser: the load result without the
+ * page's Markdown source. The source can be most of a page's weight, and the rendered page never
+ * reads it, so it stays out of the HTML's inline data and the client navigation response. Markdown
+ * stays available from the page's `.md` URL.
+ */
+export type FarmDocsPageData = Omit<DocsServerLoadResult, "rawContent">;
+
+/** The page data a docs UI receives, without the Markdown source that only the server reads. */
+export function toFarmDocsPageData(data: DocsServerLoadResult): FarmDocsPageData {
+  const { rawContent: _rawContent, ...page } = data;
+  return page;
+}
+
 export interface DocsServer {
   load: (input: { pathname: string; locale?: string }) => Promise<DocsServerLoadResult>;
   GET: (context: { request: Request }) => Promise<Response>;
@@ -349,7 +363,7 @@ interface FarmDocsRuntimeFonts {
 /** What a docs UI renders a page from. */
 export interface FarmDocsPageProps {
   config: DocsConfig;
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
 }
 
 /**
@@ -411,7 +425,7 @@ export interface FarmDocsUIModule {
    */
   hydrateFarmDocs(input: FarmDocsHydrateInput): unknown;
   /** Loads what a page renders before it renders: on the server, and before hydrating. */
-  loadFarmDocsPageModule?(data: DocsServerLoadResult): Promise<void>;
+  loadFarmDocsPageModule?(data: FarmDocsPageData): Promise<void>;
 }
 
 /** The server's view of a UI module. React's renders through `FarmDocsPage`. */
@@ -3077,7 +3091,7 @@ function pageSocialFrontmatter(
  */
 function resolvePageSocialCard(
   config: DocsConfig & Record<string, any>,
-  data: DocsServerLoadResult,
+  data: FarmDocsPageData,
 ): Pick<PageFrontmatter, "title" | "description" | "ogImage" | "openGraph" | "twitter"> {
   const page = {
     title: data.title,
@@ -3100,7 +3114,7 @@ function resolvePageSocialCard(
 
 function renderFarmDocsSocialMeta(
   config: DocsConfig & Record<string, any>,
-  data: DocsServerLoadResult,
+  data: FarmDocsPageData,
   baseUrl: string | undefined,
 ): string {
   if (config.og?.enabled === false) return "";
@@ -3136,7 +3150,7 @@ function renderFarmDocsSocialMeta(
 
 function renderFarmDocsDocument(input: {
   config: DocsConfig & Record<string, any>;
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
   markup: string;
   /** The app renderer's hydration script, which runs before the client entry hydrates. */
   hydrationScript?: string;
@@ -3312,9 +3326,9 @@ function createFarmDocsSingleRuntimeHandler(
   }
 
   async function renderPage(pathname: string) {
-    let data: DocsServerLoadResult;
+    let data: FarmDocsPageData;
     try {
-      data = await docsServer.load({ pathname });
+      data = toFarmDocsPageData(await docsServer.load({ pathname }));
     } catch (error) {
       // Unknown paths are never cached, so arbitrary URLs cannot fill the cache.
       if (isNotFoundError(error)) {
@@ -3354,7 +3368,7 @@ function createFarmDocsSingleRuntimeHandler(
   }
 
   async function renderNavigationBody(pathname: string) {
-    return JSON.stringify({ data: await docsServer.load({ pathname }) });
+    return JSON.stringify({ data: toFarmDocsPageData(await docsServer.load({ pathname })) });
   }
 
   return async function handleFarmDocsRuntimeRequest(request: Request): Promise<Response | null> {
