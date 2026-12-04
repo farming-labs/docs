@@ -2,7 +2,7 @@ import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState 
 import { hydrateRoot, type Root } from "react-dom/client";
 import type { DocsConfig } from "@farming-labs/docs";
 import type { BrowserNavigationAdapter } from "@farming-labs/theme/browser";
-import type { DocsServerLoadResult } from "./server.js";
+import type { FarmDocsPageData } from "./server.js";
 import {
   createFarmDocsNavigator,
   type FarmDocsNavigationEnvironment,
@@ -22,7 +22,7 @@ const pageModules = createFarmDocsPageModules(pageLoaders);
  * FarmDocsPage for that page; the server does before rendering, and the
  * browser before hydrating or showing a page it navigated to.
  */
-export function loadFarmDocsPageModule(data: DocsServerLoadResult): Promise<void> {
+export function loadFarmDocsPageModule(data: FarmDocsPageData): Promise<void> {
   return pageModules.load(data);
 }
 
@@ -32,7 +32,7 @@ export function FarmDocsPage({
   navigation,
 }: {
   config: DocsConfig;
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
   navigation?: BrowserNavigationAdapter;
 }) {
   const module = pageModules.get(data);
@@ -82,7 +82,7 @@ function updateNavigationHistory(mode: "push" | "replace", url: URL): void {
   window.history[mode === "push" ? "pushState" : "replaceState"](state, "", url.href);
 }
 
-function FarmDocsClient({ config, data }: { config: DocsConfig; data: DocsServerLoadResult }) {
+function FarmDocsClient({ config, data }: { config: DocsConfig; data: FarmDocsPageData }) {
   const [runtimeData, setRuntimeData] = useState(data);
   const pendingScrollRef = useRef<URL | null>(null);
 
@@ -160,7 +160,7 @@ function FarmDocsClient({ config, data }: { config: DocsConfig; data: DocsServer
 
 export async function hydrateFarmDocs(input: {
   config: DocsConfig;
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
   /** The docs config module, when the server flagged values its JSON copy dropped. */
   configModule?: unknown;
   container?: Element | null;

@@ -1157,6 +1157,49 @@ openGraph:
     });
   });
 
+  it("keeps a page's Markdown source out of the browser's page data", async () => {
+    const source = "Only the server reads this sentence.";
+    const rendered: unknown[] = [];
+    const handler = createFarmDocsRuntimeHandler(
+      {
+        ...config,
+        _preloadedContent: {
+          ...config._preloadedContent,
+          "/docs/guides.md": `---\ntitle: Guides\n---\n# Guides\n\n${source}`,
+        },
+      },
+      {
+        clientEntry: "/farm-client.js",
+        loadReactModule: async () => ({
+          FarmDocsPage: ({ data }) => {
+            rendered.push(data);
+            return createElement("main", null, data.title);
+          },
+        }),
+      },
+    );
+
+    const html = await (await handler(new Request("https://farm.example/docs/guides")))!.text();
+    const navigation = await (await handler(
+      new Request("https://farm.example/docs/guides", {
+        headers: { Accept: "application/json", [FARM_DOCS_NAVIGATION_HEADER]: "1" },
+      }),
+    ))!.json();
+
+    // The server render and the browser hydrate from the same data, so they agree.
+    expect(rendered).toHaveLength(1);
+    expect(rendered[0]).not.toHaveProperty("rawContent");
+    expect(html).toContain('"title":"Guides"');
+    expect(html).not.toContain(source);
+    expect(navigation.data).toMatchObject({ title: "Guides", url: "/docs/guides" });
+    expect(navigation.data).not.toHaveProperty("rawContent");
+    // Markdown readers still get the source from the page's .md URL.
+    const markdown = await (await handler(
+      new Request("https://farm.example/docs/guides.md"),
+    ))!.text();
+    expect(markdown).toContain(source);
+  });
+
   it("loads a page's compiled Markdown before rendering it", async () => {
     const loaded: string[] = [];
     const handler = createFarmDocsRuntimeHandler(config, {

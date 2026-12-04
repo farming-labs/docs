@@ -11,11 +11,7 @@
  */
 import type { DocsConfig } from "@farming-labs/docs";
 import type { FolderNode, NavNode, PageNode } from "./content.js";
-import type {
-  DocsServerLoadResult,
-  FarmDocsClientRenderer,
-  FarmDocsHydrateInput,
-} from "./server.js";
+import type { FarmDocsPageData, FarmDocsClientRenderer, FarmDocsHydrateInput } from "./server.js";
 
 /** A renderer's `createElement()`. */
 export type FarmDocsCreateElement = (
@@ -36,7 +32,7 @@ export interface FarmDocsTocItem {
 
 export interface FarmDocsLayoutInput {
   config: DocsConfig;
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
   /** The page's Markdown, as HTML. */
   contentHtml: string;
   /** The page's h2 to h4 headings. The server reads them from `contentHtml`. */
@@ -109,7 +105,7 @@ function navTitle(config: DocsConfig): string {
   return typeof title === "string" && title.trim() ? title : "Docs";
 }
 
-function homeHref(config: DocsConfig, data: DocsServerLoadResult): string {
+function homeHref(config: DocsConfig, data: FarmDocsPageData): string {
   const url = (config.nav as { url?: unknown } | undefined)?.url;
   if (typeof url === "string" && url) return url;
   return `/${(data.entry ?? config.entry ?? "docs").replace(/^\/+|\/+$/g, "")}`;
@@ -193,7 +189,7 @@ function sidebarNodes(
   );
 }
 
-function pageFooter(h: FarmDocsCreateElement, config: DocsConfig, data: DocsServerLoadResult) {
+function pageFooter(h: FarmDocsCreateElement, config: DocsConfig, data: FarmDocsPageData) {
   const llms = isEnabledByDefault((config as { llmsTxt?: unknown }).llmsTxt);
   if (!llms && !data.lastModified) return null;
   return h(
@@ -231,7 +227,7 @@ function pageFooter(h: FarmDocsCreateElement, config: DocsConfig, data: DocsServ
   );
 }
 
-function pageNavigation(h: FarmDocsCreateElement, data: DocsServerLoadResult) {
+function pageNavigation(h: FarmDocsCreateElement, data: FarmDocsPageData) {
   if (!data.previousPage && !data.nextPage) return null;
   const previous = data.previousPage;
   const next = data.nextPage;

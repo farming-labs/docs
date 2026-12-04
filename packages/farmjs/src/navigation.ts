@@ -1,5 +1,5 @@
 import type { DocsConfig } from "@farming-labs/docs";
-import type { DocsServerLoadResult } from "./server.js";
+import type { FarmDocsPageData } from "./server.js";
 import { FARM_DOCS_NAVIGATION_HEADER } from "./runtime.js";
 
 export interface FarmDocsNavigationOptions {
@@ -24,7 +24,7 @@ export interface FarmDocsNavigator {
 }
 
 interface FarmDocsNavigationPayload {
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
 }
 
 function normalizeRoutePath(value: string): string {
@@ -35,7 +35,7 @@ function normalizeRoutePath(value: string): string {
 function isDocsNavigationUrl(
   url: URL,
   config: DocsConfig,
-  data: DocsServerLoadResult,
+  data: FarmDocsPageData,
   origin: string,
 ): boolean {
   if (url.origin !== origin || url.pathname.endsWith(".md")) return false;
@@ -75,11 +75,11 @@ function isAbortError(error: unknown): boolean {
 
 export function createFarmDocsNavigator(input: {
   config: DocsConfig;
-  data: DocsServerLoadResult;
+  data: FarmDocsPageData;
   environment: FarmDocsNavigationEnvironment;
   /** Load what a page needs before it is shown, such as its compiled Markdown. */
-  prepare?(data: DocsServerLoadResult): Promise<void>;
-  onData(data: DocsServerLoadResult, scrollTarget: URL | null): void;
+  prepare?(data: FarmDocsPageData): Promise<void>;
+  onData(data: FarmDocsPageData, scrollTarget: URL | null): void;
 }): FarmDocsNavigator {
   let currentData = input.data;
   let request: { id: number; controller: AbortController } | null = null;
