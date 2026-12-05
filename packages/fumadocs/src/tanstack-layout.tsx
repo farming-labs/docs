@@ -18,15 +18,14 @@ import {
   resolveDocsAnalyticsConfig,
 } from "@farming-labs/docs/browser";
 import { DocsPageClient } from "./docs-page-client.js";
-import { DocsAIFeatures } from "./docs-ai-features.js";
+import { DocsAIFeatures } from "./docs-ai-features-lazy.js";
 import { resolveDocsCloudAIClientRequest } from "./docs-cloud-ai-client.js";
 import { DocsCommandSearch } from "./docs-command-search.js";
 import { resolveReadingTimeOptions } from "./reading-time-options.js";
 import { resolveOpenDocsProviders } from "./open-docs-providers.js";
 import { resolvePageActionDescriptions, resolveTocPageActions } from "./page-actions-config.js";
-import { SidebarSearchWithAI } from "./sidebar-search-ai.js";
 import { TabletSidebarBridge } from "./tablet-sidebar-bridge.js";
-import { LocaleThemeControl } from "./locale-theme-control.js";
+import { LocaleThemeControl, SidebarSearchWithAI } from "./optional-components-lazy.js";
 import { withLangInUrl } from "./i18n.js";
 import { escapeJsonLdForScript } from "./json-ld.js";
 import {

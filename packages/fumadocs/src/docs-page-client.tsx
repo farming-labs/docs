@@ -33,7 +33,7 @@ import type {
   ResolvedTocPageActions,
 } from "./page-actions-config.js";
 import { useWindowPathname, useWindowSearchParams } from "./client-location.js";
-import { DocsFeedback } from "./docs-feedback.js";
+import { DocsFeedback } from "./optional-components-lazy.js";
 import { resolveClientLocale, withLangInUrl } from "./i18n.js";
 import { emitClientAnalyticsEvent } from "./client-analytics.js";
 import { escapeJsonLdForScript } from "./json-ld.js";

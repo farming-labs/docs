@@ -1362,6 +1362,30 @@ openGraph:
     expect(html).not.toContain('<template id="B:');
   });
 
+  it("renders a feature the theme loads on demand in place, such as page feedback", async () => {
+    const { FarmDocsPageRenderer } = await import("./page.js");
+    const handler = createFarmDocsRuntimeHandler(
+      { ...config, feedback: { enabled: true, question: "Did this help?" } },
+      {
+        clientEntry: "/farm-client.js",
+        loadReactModule: async () => ({
+          FarmDocsPage: (props) =>
+            createElement(FarmDocsPageRenderer, {
+              ...props,
+              Content: () => createElement("p", null, "Farm documentation content."),
+            }),
+        }),
+      },
+    );
+
+    const html = (await (await handler(new Request("https://farm.example/docs")))!.text()) ?? "";
+
+    expect(html.match(/<section class="fd-feedback not-prose"/g)).toHaveLength(1);
+    expect(html).toContain("Did this help?");
+    expect(html).not.toContain('<template id="B:');
+    expect(html).not.toContain("$RC");
+  });
+
   it("renders a page once when the content is immutable, and on every request otherwise", async () => {
     let renders = 0;
     const options = {
