@@ -140,6 +140,7 @@ import {
   getFarmDocsPageDataPath,
 } from "./runtime.js";
 export { createFarmjsApiReference } from "./api-reference.js";
+import { FARM_DOCS_ICON_SPRITE_PREFIX, getFarmDocsIconSprite } from "./icon-sprite.js";
 // Farm core reads this from the server entry, to prerender each page's data beside the page.
 export { getFarmDocsPageDataPath };
 
@@ -3292,7 +3293,11 @@ export function listFarmDocsRoutes(config: DocsConfig & Record<string, any>): {
 } {
   const routes = resolveFarmDocsRuntimeRoutes(config, resolveDocsMcpConfig(config.mcp).route);
   return {
-    paths: [...FARM_DOCS_PUBLIC_PATHS, FARM_DOCS_BROWSER_CSS_PATH],
+    paths: [
+      ...FARM_DOCS_PUBLIC_PATHS,
+      FARM_DOCS_BROWSER_CSS_PATH,
+      ...(getFarmDocsIconSprite(config.icons) ? [getFarmDocsIconSprite(config.icons)!.path] : []),
+    ],
     prefixes: [
       routes.docsPath,
       routes.apiPath,
@@ -3449,6 +3454,23 @@ function createFarmDocsSingleRuntimeHandler(
 
   return async function handleFarmDocsRuntimeRequest(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith(FARM_DOCS_ICON_SPRITE_PREFIX)) {
+      // Each docs root answers its own icons' sprite; another root's falls through to it.
+      const sprite = getFarmDocsIconSprite(runtimeConfig.icons);
+      if (sprite && url.pathname === sprite.path) {
+        return new Response(request.method.toUpperCase() === "HEAD" ? null : sprite.svg, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            // The path changes with the content.
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+    }
+
     if (url.pathname === FARM_DOCS_BROWSER_CSS_PATH) {
       return new Response(
         request.method.toUpperCase() === "HEAD" ? null : loadFarmDocsBrowserCss(),

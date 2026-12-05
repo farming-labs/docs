@@ -10,6 +10,7 @@ import { createElement, type ComponentType } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { loadDocsContent } from "./content.js";
 import { FarmDocsPageRenderer } from "./page.js";
+import { getFarmDocsIconSprite } from "./icon-sprite.js";
 import { FARM_DOCS_NAVIGATION_HEADER, getFarmDocsPageDataPath } from "./runtime.js";
 import { createFarmDocsRuntimeHandler } from "./server.js";
 import { loadFarmDocsMdxCompileOptions } from "./vite.js";
@@ -240,6 +241,8 @@ export async function compileFarmDocsEdgeManifest(
   }
 
   await compileRoute(routes, FARM_DOCS_BROWSER_CSS_PATH, handler, absolutePaths);
+  const iconSprite = getFarmDocsIconSprite(config.icons);
+  if (iconSprite) await compileRoute(routes, iconSprite.path, handler, absolutePaths);
 
   const publicCandidates = [
     "/llms.txt",
