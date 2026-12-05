@@ -134,6 +134,11 @@ function nestCompiledUtilities(css) {
  * The tokens are declared `@theme reference`, so the app's utilities use the `--color-fd-*`
  * variables the compiled stylesheet and the active theme set, and no second copy is emitted.
  * The typography plugin is left out; `prose` stays compiled.
+ *
+ * Custom utilities that `@apply` other classes (`fd-steps`, `fd-step`) stay compiled too. The app's
+ * Tailwind resolves `@apply` against its own config, so it fails the app's build when the app sets
+ * a `prefix()` or drops a breakpoint the utility applies (`sm:ms-4`). Steps puts those classes on
+ * elements that carry no other class, so leaving them compiled changes nothing.
  */
 async function fumadocsTailwindInputs() {
   const tokens = [];
@@ -149,7 +154,13 @@ async function fumadocsTailwindInputs() {
             tokens.push(postcss.decl({ prop: decl.prop, value: decl.value }));
           }
         });
-      } else if (["source", "utility", "custom-variant"].includes(node.name)) {
+      } else if (node.name === "utility") {
+        let applies = false;
+        node.walkAtRules("apply", () => {
+          applies = true;
+        });
+        if (!applies) directives.push(node.clone());
+      } else if (["source", "custom-variant"].includes(node.name)) {
         directives.push(node.clone());
       } else if (node.name === "variant") {
         // Fumadocs still defines variants with the older top-level `@variant` form.

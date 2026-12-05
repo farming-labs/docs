@@ -13,8 +13,11 @@ const sharedBundle = fileURLToPath(
 );
 
 /** An app stylesheet that imports the docs theme after Tailwind, built by the app's own Tailwind. */
-async function buildAppStylesheet(candidates: string[]): Promise<string> {
-  const compiler = await compile(`@import "tailwindcss";\n@import "${sharedBundle}";\n`, {
+async function buildAppStylesheet(
+  candidates: string[],
+  tailwind = '@import "tailwindcss";',
+): Promise<string> {
+  const compiler = await compile(`${tailwind}\n@import "${sharedBundle}";\n`, {
     base: path.dirname(sharedBundle),
     async loadStylesheet(id, base) {
       const file =
@@ -101,5 +104,15 @@ describe("Tailwind utilities from the theme bundle", () => {
 
     expect(winningClass(css, ["flex", "md:hidden"], "display")).toBe("md:hidden");
     expect(css).toContain(".md\\:layout\\:\\[--fd-sidebar-width\\:268px\\]");
+  });
+
+  it("build in apps whose Tailwind config the theme's `@apply` classes don't resolve against", async () => {
+    // A prefix makes `@apply ps-6` invalid, and without breakpoints `@apply sm:ms-4` is.
+    await expect(
+      buildAppStylesheet(["tw:flex"], '@import "tailwindcss" prefix(tw);'),
+    ).resolves.toContain(".tw\\:flex");
+    await expect(
+      buildAppStylesheet(["flex"], '@import "tailwindcss";\n@theme { --breakpoint-*: initial; }'),
+    ).resolves.toContain(".flex");
   });
 });

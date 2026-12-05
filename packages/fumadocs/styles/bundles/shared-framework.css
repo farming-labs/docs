@@ -11377,28 +11377,6 @@ html.dark #nd-docs-layout[data-fd-framework] pre.shiki {
   }
 }
 
-@utility fd-steps {
-  counter-reset: step;
-  position: relative;
-  @apply ps-6 ms-2 border-s sm:ms-4 sm:ps-7;
-}
-
-@utility fd-step {
-  &:before {
-    background-color: var(--color-fd-secondary);
-    color: var(--color-fd-secondary-foreground);
-    content: counter(step);
-    counter-increment: step;
-    justify-content: center;
-    align-items: center;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    display: flex;
-    position: absolute;
-    @apply size-8 -inset-s-4 rounded-full;
-  }
-}
-
 @utility prose-no-margin {
   & > :first-child {
     margin-top: 0;
