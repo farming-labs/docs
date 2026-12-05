@@ -68,8 +68,10 @@ describe("docsMdx server React", { timeout: 20_000 }, () => {
       const loaded = await server.ssrLoadModule("/entry.js");
       expect(loaded.appReact).toBe("compat");
       expect(loaded.themeCreateElement).toBe(React.createElement);
+      // The newline separates the h1 from the page's title slot, which renders nothing without
+      // the theme's DocsTitleSlot component.
       expect(renderToStaticMarkup(React.createElement(loaded.Page))).toBe(
-        '<h1 id="hello">Hello</h1>',
+        '<h1 id="hello">Hello</h1>\n',
       );
     } finally {
       await server.close();
