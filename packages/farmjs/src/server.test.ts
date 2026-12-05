@@ -1571,7 +1571,15 @@ openGraph:
     const html = await response?.text();
 
     expect(response?.status).toBe(200);
-    expect(html).toContain('<link rel="stylesheet" href="/__farm_docs/browser.css">');
+    // Served immutable, so the link names the stylesheet's content: new CSS gets a new URL.
+    const href = html?.match(
+      /<link rel="stylesheet" href="(\/__farm_docs\/browser\.css[^"]*)">/,
+    )?.[1];
+    const css = await (await handler(new Request(`https://farm.example${href}`)))!.text();
+    const { createHash } = await import("node:crypto");
+    expect(href).toBe(
+      `/__farm_docs/browser.css?v=${createHash("sha256").update(css).digest("hex").slice(0, 16)}`,
+    );
     expect(html).toContain('<link rel="stylesheet" href="/src/app/globals.css">');
     expect(html?.indexOf("/__farm_docs/browser.css")).toBeLessThan(
       html?.indexOf("/src/app/globals.css") ?? -1,
