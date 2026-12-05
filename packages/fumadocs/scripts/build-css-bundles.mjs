@@ -97,31 +97,86 @@ async function inlineBundle(name, files) {
 }
 
 /**
- * Fumadocs ships its stylesheet compiled, so the app's own Tailwind never sees the `@theme` tokens
- * Fumadocs declares and generates no `fd-*` utilities (`bg-fd-card`, `dark:text-fd-primary`,
- * `animate-fd-fade-in`) for the app's components. Declaring the same tokens as `@theme reference`
- * makes Tailwind generate those utilities on the `--color-fd-*` variables the compiled stylesheet
- * and the active theme set, without emitting a second copy of the variables.
+ * The compiled Fumadocs stylesheet is a second Tailwind build. Imported into an app's own Tailwind
+ * build, its utilities land in the app's `utilities` layer after the app's, so for every class both
+ * builds generate, the theme's copy wins on source order: the theme's `.grid-cols-2` beat an app's
+ * `sm:grid-cols-3`. Nested one layer down, they rank below every utility the app's Tailwind
+ * generates, and still above the app's base and component styles, as before.
  */
-async function fumadocsThemeReference() {
-  const declarations = [];
+const COMPILED_UTILITIES_LAYER = "farming-labs-theme";
 
-  for (const file of ["fumadocs-ui/css/lib/default-colors.css", "fumadocs-ui/css/lib/base.css"]) {
-    const root = postcss.parse(await readFile(resolveStylesheet(file), "utf8"));
-    root.walkAtRules("theme", (rule) => {
-      rule.each((node) => {
-        if (node.type === "decl" && node.prop.startsWith("--")) {
-          declarations.push(`  ${node.prop}: ${node.value};`);
-        }
-      });
+function nestCompiledUtilities(css) {
+  const root = postcss.parse(css);
+  let nested = 0;
+  root.each((node) => {
+    if (node.type !== "atrule" || node.name !== "layer" || node.params !== "utilities") return;
+    if (!node.nodes) return;
+    const layer = postcss.atRule({
+      name: "layer",
+      params: COMPILED_UTILITIES_LAYER,
+      raws: { afterName: " ", between: " " },
+    });
+    layer.append([...node.nodes]);
+    node.append(layer);
+    nested++;
+  });
+  if (nested === 0) {
+    throw new Error("Found no compiled @layer utilities in the shared bundle");
+  }
+  return normalizeGeneratedCss(root.toString());
+}
+
+/**
+ * With its compiled utilities ranked below the app's, the theme's own elements would lose to them
+ * as well: an app's `.flex` beat the theme's `md:hidden`. So the app's Tailwind gets the inputs
+ * Fumadocs is compiled from, and generates the theme's classes in the same sorted set as its own:
+ * the class lists (`@source inline`), the custom utilities and variants, and the `@theme` tokens.
+ * The tokens are declared `@theme reference`, so the app's utilities use the `--color-fd-*`
+ * variables the compiled stylesheet and the active theme set, and no second copy is emitted.
+ * The typography plugin is left out; `prose` stays compiled.
+ *
+ * Custom utilities that `@apply` other classes (`fd-steps`, `fd-step`) stay compiled too. The app's
+ * Tailwind resolves `@apply` against its own config, so it fails the app's build when the app sets
+ * a `prefix()` or drops a breakpoint the utility applies (`sm:ms-4`). Steps puts those classes on
+ * elements that carry no other class, so leaving them compiled changes nothing.
+ */
+async function fumadocsTailwindInputs() {
+  const tokens = [];
+  const directives = [];
+
+  for (const file of ["fumadocs-ui/css/neutral.css", "fumadocs-ui/css/preset.css"]) {
+    const root = postcss.parse(await inlineCss(resolveStylesheet(file)));
+    root.each((node) => {
+      if (node.type !== "atrule") return;
+      if (node.name === "theme") {
+        node.each((decl) => {
+          if (decl.type === "decl" && decl.prop.startsWith("--")) {
+            tokens.push(postcss.decl({ prop: decl.prop, value: decl.value }));
+          }
+        });
+      } else if (node.name === "utility") {
+        let applies = false;
+        node.walkAtRules("apply", () => {
+          applies = true;
+        });
+        if (!applies) directives.push(node.clone());
+      } else if (["source", "custom-variant"].includes(node.name)) {
+        directives.push(node.clone());
+      } else if (node.name === "variant") {
+        // Fumadocs still defines variants with the older top-level `@variant` form.
+        directives.push(node.clone({ name: "custom-variant" }));
+      }
     });
   }
 
-  if (declarations.length === 0) {
-    throw new Error("Found no @theme tokens in fumadocs-ui");
+  if (tokens.length === 0 || !directives.some((node) => node.name === "source")) {
+    throw new Error("Found no Tailwind inputs in fumadocs-ui's preset");
   }
 
-  return `@theme reference {\n${declarations.join("\n")}\n}\n`;
+  const root = postcss.root();
+  root.append(postcss.atRule({ name: "theme", params: "reference" }).append(tokens));
+  root.append(directives);
+  return normalizeGeneratedCss(root.toString());
 }
 
 await mkdir(bundlesDir, { recursive: true });
@@ -133,9 +188,10 @@ const sharedFrameworkCss = await inlineBundle("shared-framework", [
 ]);
 await writeFile(
   path.join(bundlesDir, "shared-framework.css"),
-  `${sharedFrameworkCss}\n${await fumadocsThemeReference()}`,
+  `${nestCompiledUtilities(sharedFrameworkCss)}\n${await fumadocsTailwindInputs()}`,
 );
-// The browser bundle never passes through Tailwind, so it gets no `@theme` block.
+// The browser bundle never passes through Tailwind, so it keeps one flat cascade and gets no
+// Tailwind inputs.
 await writeFile(
   path.join(bundlesDir, "browser-framework.css"),
   flattenCascadeLayers(sharedFrameworkCss),
