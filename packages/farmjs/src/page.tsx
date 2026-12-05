@@ -8,36 +8,40 @@ import {
 } from "@farming-labs/theme/browser";
 import { getMDXComponents, type GetMDXComponentsOptions } from "@farming-labs/theme/mdx";
 import type { FarmDocsPageData } from "./server.js";
+import { getFarmDocsIconSprite, parseConfiguredIcon } from "./icon-sprite.js";
 import { themeOptionsFromConfig } from "./theme.js";
 
-function renderConfiguredIcon(value: unknown): ReactNode {
-  if (typeof value !== "string") return value as ReactNode;
-  const markup = value.trim();
-  if (!markup) return undefined;
+function renderConfiguredIcon(value: unknown, spriteHref: string | undefined): ReactNode {
+  const icon = parseConfiguredIcon(value);
+  if (!icon) return typeof value === "string" ? undefined : (value as ReactNode);
 
-  const svgMatch = markup.match(/^<svg\b([^>]*)>([\s\S]*)<\/svg>$/i);
-  const inner = svgMatch?.[2] ?? markup;
-  const viewBox = svgMatch?.[1].match(/\bviewBox=["']([^"']+)["']/i)?.[1] ?? "0 0 24 24";
-
-  return createElement("svg", {
-    "aria-hidden": "true",
-    focusable: "false",
-    viewBox,
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 2,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    dangerouslySetInnerHTML: { __html: inner },
-  });
+  return createElement(
+    "svg",
+    {
+      "aria-hidden": "true",
+      focusable: "false",
+      viewBox: icon.viewBox,
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 2,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      ...(spriteHref ? {} : { dangerouslySetInnerHTML: { __html: icon.inner } }),
+    },
+    spriteHref ? createElement("use", { href: spriteHref }) : undefined,
+  );
 }
 
 function withRenderableIcons(config: DocsConfig): DocsConfig {
   if (!config.icons || typeof config.icons !== "object") return config;
+  const sprite = getFarmDocsIconSprite(config.icons);
   return {
     ...config,
     icons: Object.fromEntries(
-      Object.entries(config.icons).map(([name, value]) => [name, renderConfiguredIcon(value)]),
+      Object.entries(config.icons).map(([name, value]) => [
+        name,
+        renderConfiguredIcon(value, sprite?.hrefs.get(name)),
+      ]),
     ),
   };
 }

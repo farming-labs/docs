@@ -157,3 +157,35 @@ describe("FarmDocsPageRenderer content footer", () => {
     expect(render(browserConfig)).toBe(serverHtml);
   });
 });
+
+describe("FarmDocsPageRenderer configured icons", () => {
+  const big = (index: number) => `<path d="M${index} 0${" L1 1".repeat(500)}"></path>`;
+
+  async function render(icons: Record<string, string>) {
+    const config = {
+      entry: "docs",
+      icons,
+      _preloadedContent: {
+        "/docs/page.md": "---\ntitle: Introduction\nicon: book\n---\n\n# Introduction",
+        "/docs/guide/page.md": "---\ntitle: Guide\nicon: guide\n---\n\n# Guide",
+      },
+    } as any;
+    const data = await createDocsServer(config).load({ pathname: "/docs" });
+    const Content = () => createElement("h1", null, "Introduction");
+    return renderToString(createElement(FarmDocsPageRenderer, { config, data, Content }));
+  }
+
+  it("references many icons from one sprite instead of repeating their markup", async () => {
+    const html = await render({ book: big(1), guide: big(2) });
+
+    expect(html).toMatch(/<use href="\/__farm_docs\/icons\/[a-z0-9]+\.svg#i[a-z0-9]+"><\/use>/);
+    expect(html).not.toContain(big(2));
+  });
+
+  it("keeps a few icons inline", async () => {
+    const html = await render({ book: '<path d="M1 1"></path>', guide: '<path d="M2 2"></path>' });
+
+    expect(html).toContain('<path d="M2 2"></path>');
+    expect(html).not.toContain("<use ");
+  });
+});

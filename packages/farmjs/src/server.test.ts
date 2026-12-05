@@ -10,6 +10,7 @@ import {
   listFarmDocsPages,
   listFarmDocsRoutes,
 } from "./server.js";
+import { getFarmDocsIconSprite } from "./icon-sprite.js";
 import { FARM_DOCS_NAVIGATION_HEADER, getFarmDocsPageDataPath } from "./runtime.js";
 
 const config = {
@@ -1482,6 +1483,29 @@ openGraph:
     const response = await handler(new Request("https://farm.example/docs"));
     expect(response?.status).toBe(200);
     expect(await response?.text()).toContain("<main>Introduction</main>");
+  });
+
+  it("serves the icons' sprite at the path pages reference, and lists it", async () => {
+    const big = (index: number) => `<path d="M${index} 0${" L1 1".repeat(500)}"></path>`;
+    const icons = { book: big(1), guide: big(2) };
+    const sprite = getFarmDocsIconSprite(icons)!;
+    const handler = createFarmDocsRuntimeHandler(
+      { ...config, icons },
+      { clientEntry: "/farm-client.js" },
+    );
+
+    const response = await handler(new Request(`https://farm.example${sprite.path}`));
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("image/svg+xml; charset=utf-8");
+    expect(response?.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(response?.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(await response?.text()).toBe(sprite.svg);
+    // Another sprite, such as another docs root's, is not this root's to answer.
+    await expect(
+      handler(new Request("https://farm.example/__farm_docs/icons/other.svg")),
+    ).resolves.toBeNull();
+    expect(listFarmDocsRoutes({ ...config, icons } as any).paths).toContain(sprite.path);
+    expect(listFarmDocsRoutes(config as any).paths.join()).not.toContain("/__farm_docs/icons/");
   });
 
   it("serves the bundled adapter CSS without a runtime filesystem dependency", async () => {
