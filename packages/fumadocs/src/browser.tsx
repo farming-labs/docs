@@ -125,6 +125,9 @@ export function BrowserRootProvider({
       >
         <FumadocsRootProvider
           search={{
+            // The default dialog loads when search first opens, not with every page: the theme's
+            // own search UI replaces it, so most visitors never open it.
+            preload: false,
             ...search,
             options: {
               api: "/api/docs",
