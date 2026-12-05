@@ -141,6 +141,7 @@ import {
 } from "./runtime.js";
 export { createFarmjsApiReference } from "./api-reference.js";
 import { FARM_DOCS_ICON_SPRITE_PREFIX, getFarmDocsIconSprite } from "./icon-sprite.js";
+import { resolveDocsModule } from "./module-map.js";
 // Farm core reads this from the server entry, to prerender each page's data beside the page.
 export { getFarmDocsPageDataPath };
 
@@ -523,6 +524,17 @@ export interface FarmDocsRuntimeHandlerOptions {
    * instead of on every request. Development leaves it off so edits show up.
    */
   immutableContent?: boolean;
+  /**
+   * Browser modules pages need before they hydrate, as public paths: `runtime` for every page,
+   * and `pages` by the compiled Markdown's source path as the client build names it (for example
+   * `/src/app/docs/guide/page.mdx`). They are listed as `<link rel="modulepreload">`, so the
+   * browser downloads them alongside the client entry instead of discovering them one import at
+   * a time. Farm passes them from a production build.
+   */
+  modulePreloads?: {
+    runtime: readonly string[];
+    pages: Readonly<Record<string, readonly string[]>>;
+  };
   /**
    * Lists the docs MCP endpoint in the host's `/.well-known/ai-catalog.json`. Farm passes
    * it from versions that serve the AI catalog; older hosts leave it out.
@@ -3224,6 +3236,7 @@ function renderFarmDocsDocument(input: {
   solidRenderId?: string;
   clientEntry: string;
   stylesheets: readonly string[];
+  modulePreloads?: readonly string[];
   fonts?: FarmDocsRuntimeFonts;
   /** Request origin, so the Markdown alternate link is absolute as in the Next.js layout. */
   origin?: string;
@@ -3257,6 +3270,9 @@ function renderFarmDocsDocument(input: {
   ${input.hydrationScript ?? ""}
   ${input.stylesheets
     .map((href) => `<link rel="stylesheet" href="${escapeDocumentText(href)}">`)
+    .join("\n  ")}
+  ${[...new Set(input.modulePreloads ?? [])]
+    .map((href) => `<link rel="modulepreload" href="${escapeDocumentText(href)}">`)
     .join("\n  ")}
 </head>
 <body>
@@ -3424,6 +3440,12 @@ function createFarmDocsSingleRuntimeHandler(
       solidRenderId,
       clientEntry: options.clientEntry ?? "/farm-client.js",
       stylesheets: options.stylesheets ?? [],
+      modulePreloads: options.modulePreloads && [
+        ...options.modulePreloads.runtime,
+        // Matched the way the browser finds the page's module: the server's source path can be
+        // relative to the content directory, where the client build's keeps the app's prefix.
+        ...(resolveDocsModule(options.modulePreloads.pages, data.sourcePath, data.entry) ?? []),
+      ],
       fonts,
       origin: originToken,
     });
