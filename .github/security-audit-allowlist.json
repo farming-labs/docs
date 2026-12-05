@@ -38,6 +38,12 @@
       "reason": "Patched only in SvelteKit 3.1.1; the 2.x line has no fix as of 2026-11-16 (2.70.4 does not include the linear-time remote form parser). The DoS needs `kit.experimental.remoteFunctions` with `form`, `query`, or `command` remote functions, which nothing in this repository enables. @sveltejs/kit 2.57.1 is a dev dependency of the SvelteKit example and an optional peer of @vercel/analytics through @astrojs/vercel; no published package depends on it. SvelteKit 3 removes `$app/stores`, which @farming-labs/svelte-theme still imports, so the example cannot move to the patched major until the theme supports it. Revisit with SvelteKit 3 support."
     },
     {
+      "advisory": "GHSA-9239-v992-p74f",
+      "package": "tar",
+      "expires": "2027-01-04",
+      "reason": "Fixed only in tar 8. The one path to tar here is @vercel/nft (through nitropack and @astrojs/vercel) > @mapbox/node-pre-gyp 2.0.3, which declares tar ^7.4.0. nft only evaluates node-pre-gyp's find() while tracing files; tar is used by node-pre-gyp's install and package commands, which nothing here runs, so no archive is extracted. Overriding to tar 8 breaks those commands: tar 8's extract() returns a Promise instead of the stream node-pre-gyp pipes into. Revisit when node-pre-gyp or nft accept tar 8."
+    },
+    {
       "advisory": "GHSA-25mm-r35j-6hgm",
       "package": "tar",
       "expires": "2027-01-04",
