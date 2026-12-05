@@ -1057,6 +1057,46 @@ describe("createFarmDocsRuntimeHandler", () => {
       expect(adapter.configModule).toBeUndefined();
     });
 
+    it("leaves the icons to the config module when Farm marks them as the module's", async () => {
+      const icons = { book: "<path d='M0 0'/>" };
+      const onFeedback = () => undefined;
+      const marked = (moduleIcons: unknown) => ({
+        icons,
+        feedback: { onFeedback },
+        [Symbol.for("farm.docs.configModuleValues")]: { icons: moduleIcons, feedback: {} },
+      });
+      const read = (html: string) =>
+        JSON.parse(html.match(/window\.__FARM_DOCS_ADAPTER__=(.*?);<\/script>/)![1]!) as {
+          config: { icons?: unknown };
+          configModule?: boolean;
+          configFromModule?: string[];
+        };
+
+      // The browser imports the module for onFeedback anyway, and the icons are its own.
+      const fromModule = read((await render(marked(icons))).html);
+      expect(fromModule.configModule).toBe(true);
+      expect(fromModule.configFromModule).toEqual(["icons"]);
+      expect(fromModule.config).not.toHaveProperty("icons");
+
+      // farm.config replaced the module's icons, so the module does not have the page's.
+      const overridden = read((await render(marked({ book: "<path/>" }))).html);
+      expect(overridden.config.icons).toEqual(icons);
+      expect(overridden.configFromModule).toBeUndefined();
+
+      // Nothing else needs the module, so the page does not make the browser import it.
+      const { html } = await render({
+        icons,
+        [Symbol.for("farm.docs.configModuleValues")]: { icons },
+      });
+      expect(read(html).config.icons).toEqual(icons);
+      expect(read(html).configModule).toBeUndefined();
+
+      // A Farm release that does not mark the module's values keeps them inline.
+      const unmarked = read((await render({ icons, feedback: { onFeedback } })).html);
+      expect(unmarked.config.icons).toEqual(icons);
+      expect(unmarked.configFromModule).toBeUndefined();
+    });
+
     it("applies the title template and the og endpoint's per-page card", async () => {
       const { html } = await render({
         og: { enabled: true, type: "dynamic", endpoint: "/api/og" },

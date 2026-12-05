@@ -2982,6 +2982,45 @@ function createClientDocsConfig(config: DocsConfig & Record<string, any>): Recor
   };
 }
 
+/**
+ * Farm marks the config it hands the adapter with the docs config module's own values
+ * (`Symbol.for("farm.docs.configModuleValues")`), from releases whose client runtime fills a
+ * page's `configFromModule` keys from that module.
+ */
+const FARM_DOCS_CONFIG_MODULE_VALUES = Symbol.for("farm.docs.configModuleValues");
+
+/**
+ * Large config values the page can leave to the config module. The icons are the same on every
+ * page (about 13 KB gzipped of farmjs.dev's 20 KB of page config), and the module that carries
+ * them is one cached script.
+ */
+const FARM_DOCS_CONFIG_FROM_MODULE_KEYS = ["icons"] as const;
+
+/**
+ * The page's JSON copy of the config. When the browser imports the config module anyway (the
+ * config holds what JSON drops), a value that is still the module's own, unchanged by farm.config
+ * or the adapter, is left out and named in `configFromModule` for Farm to fill from the module.
+ */
+function splitClientDocsConfig(config: DocsConfig & Record<string | symbol, any>): {
+  clientConfig: Record<string, unknown>;
+  configModule: boolean;
+  configFromModule: string[];
+} {
+  const clientConfig = createClientDocsConfig(config);
+  const configModule = hasUnserializableValues(clientConfig);
+  const moduleValues = config[FARM_DOCS_CONFIG_MODULE_VALUES] as
+    | Record<string, unknown>
+    | undefined;
+  if (!configModule || !moduleValues || typeof moduleValues !== "object") {
+    return { clientConfig, configModule, configFromModule: [] };
+  }
+  const configFromModule = FARM_DOCS_CONFIG_FROM_MODULE_KEYS.filter(
+    (key) => clientConfig[key] !== undefined && clientConfig[key] === moduleValues[key],
+  );
+  for (const key of configFromModule) delete clientConfig[key];
+  return { clientConfig, configModule, configFromModule };
+}
+
 function normalizedPublicRoute(value: unknown, fallback: string): string {
   const normalized = typeof value === "string" && value.trim() ? value.trim() : fallback;
   if (normalized === "/") return "/";
@@ -3175,7 +3214,7 @@ function renderFarmDocsDocument(input: {
 }): string {
   const { config, data } = input;
   const markdownHref = `${input.origin ?? ""}${data.url.replace(/\/+$/, "")}.md`;
-  const clientConfig = createClientDocsConfig(config);
+  const { clientConfig, configModule, configFromModule } = splitClientDocsConfig(config);
   const description = data.description ?? config.metadata?.description;
   const themeName = config.theme?.name ?? "default";
   const favicon = typeof config.favicon === "string" ? config.favicon : undefined;
@@ -3209,7 +3248,8 @@ function renderFarmDocsDocument(input: {
   <script>window.__FARM_DOCS_ADAPTER__=${serializeInlineJson({
     config: clientConfig,
     data,
-    ...(hasUnserializableValues(clientConfig) ? { configModule: true } : {}),
+    ...(configModule ? { configModule: true } : {}),
+    ...(configFromModule.length > 0 ? { configFromModule } : {}),
   })};</script>
   <script type="module" src="${escapeDocumentText(input.clientEntry)}"></script>
 </body>
