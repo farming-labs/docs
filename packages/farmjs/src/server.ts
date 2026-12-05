@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -170,6 +170,21 @@ function loadFarmDocsBrowserCss(): string {
     `${farmDocsBrowserCss}\n${FARM_DOCS_UNIVERSAL_CSS}`,
   );
   return layeredFarmDocsBrowserCss;
+}
+
+let farmDocsBrowserCssHref: string | undefined;
+
+/**
+ * The stylesheet's URL as pages link it, versioned by its content. It is served `immutable`, so
+ * a browser keeps it until the URL changes: a release whose CSS differs links a new URL, and a
+ * page cached before it keeps the stylesheet it was rendered with.
+ */
+function getFarmDocsBrowserCssHref(): string {
+  farmDocsBrowserCssHref ??= `${FARM_DOCS_BROWSER_CSS_PATH}?v=${createHash("sha256")
+    .update(loadFarmDocsBrowserCss())
+    .digest("hex")
+    .slice(0, 16)}`;
+  return farmDocsBrowserCssHref;
 }
 
 // The page is buffered until every boundary resolves, so React has nothing to
@@ -3237,7 +3252,7 @@ function renderFarmDocsDocument(input: {
   ${favicon ? `<link rel="icon" href="${escapeDocumentText(favicon)}">` : ""}
   ${renderThemeBootstrap(config)}
   ${fontPreloads}
-  <link rel="stylesheet" href="${FARM_DOCS_BROWSER_CSS_PATH}">
+  <link rel="stylesheet" href="${getFarmDocsBrowserCssHref()}">
   ${input.hydrationScript ?? ""}
   ${input.stylesheets
     .map((href) => `<link rel="stylesheet" href="${escapeDocumentText(href)}">`)
