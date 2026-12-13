@@ -1,4 +1,3 @@
-import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/server";
 import { createDocsCacheableResponse } from "./http-cache.js";
 
 /**
@@ -15,6 +14,16 @@ const SERVER_CARD_CONTENT_TYPE = "application/mcp-server-card+json; charset=utf-
 // The card schema's limit on `description`.
 const CARD_DESCRIPTION_MAX = 100;
 const REVERSE_DNS_NAME = /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/;
+// The protocol versions the MCP SDK negotiates. Importing them would load the SDK and zod with
+// every docs server, so they are listed here; the server card test fails when an SDK bump
+// changes them.
+const SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = [
+  "2025-11-25",
+  "2025-06-18",
+  "2025-03-26",
+  "2024-11-05",
+  "2024-10-07",
+];
 
 export interface DocsMcpServerCard {
   $schema: string;

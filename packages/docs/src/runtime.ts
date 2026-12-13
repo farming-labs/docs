@@ -18,11 +18,9 @@ export {
   resolveApiReferenceVersion,
   resolveApiReferenceVersionFromPathname,
 } from "./api-reference.js";
-export {
-  createDocsMcpHttpHandler,
-  createFilesystemDocsMcpSource,
-  resolveDocsMcpConfig,
-} from "./mcp.js";
+export { resolveDocsMcpConfig } from "./mcp-config.js";
+export { createDocsMcpHttpHandler } from "./mcp-http.js";
+export { createFilesystemDocsMcpSource } from "./mcp.js";
 export type { DocsMcpPage } from "./mcp.js";
 export { readDocsSitemapManifest } from "./sitemap-server.js";
 export { readDocsAppVersion } from "./app-version.js";
