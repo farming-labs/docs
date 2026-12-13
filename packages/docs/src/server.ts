@@ -66,18 +66,20 @@ export {
   DEFAULT_DOCS_MCP_CORS_ALLOWED_HEADERS,
   DEFAULT_DOCS_MCP_CORS_EXPOSED_HEADERS,
   DEFAULT_DOCS_MCP_CORS_MAX_AGE_SECONDS,
-  DEFAULT_DOCS_MCP_CONTENT_CHANGE_POLL_INTERVAL_MS,
   DEFAULT_DOCS_MCP_MAX_BODY_BYTES,
-  DOCS_MCP_CONTENT_CHANGES_CURRENT_URI,
-  DOCS_MCP_CONTENT_CHANGES_URI_TEMPLATE,
-  DOCS_CONFIG_SCHEMA_OPTIONS,
-  createDocsMcpHttpHandler,
-  createDocsMcpServer,
-  createFilesystemDocsMcpSource,
-  getDocsConfigSchema,
   normalizeDocsMcpRoute,
   resolveDocsMcpConfig,
   resolveDocsMcpPromptsConfig,
+} from "./mcp-config.js";
+export { createDocsMcpHttpHandler } from "./mcp-http.js";
+export {
+  DEFAULT_DOCS_MCP_CONTENT_CHANGE_POLL_INTERVAL_MS,
+  DOCS_MCP_CONTENT_CHANGES_CURRENT_URI,
+  DOCS_MCP_CONTENT_CHANGES_URI_TEMPLATE,
+  DOCS_CONFIG_SCHEMA_OPTIONS,
+  createDocsMcpServer,
+  createFilesystemDocsMcpSource,
+  getDocsConfigSchema,
   runDocsMcpStdio,
 } from "./mcp.js";
 export {
