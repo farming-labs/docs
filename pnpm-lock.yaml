@@ -45,6 +45,7 @@ overrides:
   seroval@<=1.6.2: 1.6.8
   ip-address@<=10.3.0: 10.4.0
   mongoose@>=8.0.0 <8.24.7: 8.24.9
+  mongodb: '-'
   ws: ^8.23.1
   cross-spawn@>=7.0.0 <7.1.0: 7.1.2
   readdir-glob>minimatch: 10.2.4
@@ -503,7 +504,7 @@ importers:
     devDependencies:
       '@farm.js/core':
         specifier: ^0.1.80
-        version: 0.1.80(a84d074886e175d62a28a7d1d7374975)
+        version: 0.1.80(8705bad2d51729b7ff3312393d59fdab)
       '@farming-labs/docs':
         specifier: workspace:*
         version: link:../docs
@@ -832,7 +833,7 @@ importers:
         version: 2.3.29(react@19.2.4)(vue@3.5.43(typescript@5.9.3))
       '@farm.js/core':
         specifier: ^0.1.80
-        version: 0.1.80(a8da3834a419772d5ce83584c545c003)
+        version: 0.1.80(024295be942bee1d8383152d875a7c0f)
       '@farming-labs/docs':
         specifier: workspace:*
         version: link:../packages/docs
@@ -902,7 +903,7 @@ importers:
     devDependencies:
       '@farm.js/cli':
         specifier: ^0.1.80
-        version: 0.1.80(a8da3834a419772d5ce83584c545c003)
+        version: 0.1.80(024295be942bee1d8383152d875a7c0f)
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))
@@ -1902,7 +1903,7 @@ packages:
   '@farming-labs/orm-mongo@0.0.66':
     resolution: {integrity: sha512-iaUosoV7ZR4b8EN/WUxoQkelYECBTDxh7iXfopDTr6cVJDf0CKY0HytFFHmqOpqBDrt5yMbIBqKwZz3VwZHQ+A==}
     peerDependencies:
-      mongodb: ^6.0.0
+      mongodb: '*'
     peerDependenciesMeta:
       mongodb:
         optional: true
@@ -2344,9 +2345,6 @@ packages:
   '@modelcontextprotocol/server@2.3.0':
     resolution: {integrity: sha512-+6b0LdsQLmHsvS7J6sQJ4weTpzUn61fU1JKS+321/+IyDYoHW5CR2Tgqcs6GgAAQvlesCo6yX3xttgmx+XGtJw==}
     engines: {node: '>=20'}
-
-  '@mongodb-js/saslprep@1.6.0':
-    resolution: {integrity: sha512-19jGXfpctLDJUELLUZGJ5BllcLT7rHdF+gTTaN2jzqu0bGkUhpdcYtgK2Vux+g3zuBAa0TM/W666QMIjYhYujw==}
 
   '@napi-rs/wasm-runtime@1.1.1':
     resolution: {integrity: sha512-p64ah1M1ld8xjWv3qbvFwHiFVWrq1yFvV4f7w+mzaqiR4IlSgkqhcRdHwsGgomwzBH51sRY4NEowLxnaBjcW/A==}
@@ -4877,12 +4875,6 @@ packages:
   '@types/validator@13.15.10':
     resolution: {integrity: sha512-T8L6i7wCuyoK8A/ZeLYt1+q0ty3Zb9+qbSSvrIVitzT3YjZqkTZ40IbRsPanlB4h1QB3JVL1SYCdR6ngtFYcuA==}
 
-  '@types/webidl-conversions@7.0.3':
-    resolution: {integrity: sha512-CiJJvcRtIgzadHCYXw7dqEnMNRjhGZlYK05Mj9OyktqV8uVT8fD2BFOB7S1uwBE3Kj2Z+4UyPmFw/Ixgw/LAlA==}
-
-  '@types/whatwg-url@11.0.5':
-    resolution: {integrity: sha512-coYR071JRaHa+xoEvvYqvnIHaVqaYrLPbsufM9BF63HkwI5Lgmy2QR8Q5K/lYDYo5AK82wOvSOS0UsLTpTG7uQ==}
-
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
@@ -5390,10 +5382,6 @@ packages:
     resolution: {integrity: sha512-V2NpofLblG64mfOtSgDhOJESZEGogzDMBv/q+W6oc4LXWP/q75eOXoOaaOu1EOadB9U4Bwx/e0yzbvwKH8zalA==}
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
     hasBin: true
-
-  bson@6.10.4:
-    resolution: {integrity: sha512-WIsKqkSC0ABoBJuT1LEX+2HEvNmNKKgnTAyd0fL8qzK4SH2i9NXg+t08YtdZp/V9IZ33cxe3iV4yM0qg8lMQng==}
-    engines: {node: '>=16.20.1'}
 
   buffer-crc32@1.0.0:
     resolution: {integrity: sha512-Db1SbgBS/fg/392AblrMJk97KggmvYhr4pB5ZIMTWtaivCPMWLkmb7m21cJvpvgK+J3nsU2CmmixNBZx4vFj/w==}
@@ -5982,6 +5970,7 @@ packages:
   dts-resolver@2.1.3:
     resolution: {integrity: sha512-bihc7jPC90VrosXNzK0LTE2cuLP6jr0Ro8jk+kMugHReJVLIpHz/xadeq3MhuwyO4TD4OA3L1Q8pBBFRc08Tsw==}
     engines: {node: '>=20.19.0'}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -6508,6 +6497,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   global-directory@4.0.1:
     resolution: {integrity: sha512-wHTUcDUoZ1H5/0iVqEudYW4/kAlN5cZ3j/bXn0Dpbizl9iaUVeWSHqiOjsgk6OW2bkLclbBjzewBz6weQ1zA2Q==}
@@ -6711,10 +6701,6 @@ packages:
   ioredis@5.11.1:
     resolution: {integrity: sha512-ehuGcf94bQXhfagULNXrJdfnWO38v070jxSx/qE87Kjzmu2fU7ro5EFAb+OPituLqgfyuQaym5DlrNydW2sJ9A==}
     engines: {node: '>=12.22.0'}
-
-  ip-address@10.4.0:
-    resolution: {integrity: sha512-oSK96Grm3aP6OrS263xVxbNDGVL7rzBtYdpGqlDG8iQdoenDoTs/nkki+DflYbAEE8Xl6o5YxhxlrKvI3nqKXQ==}
-    engines: {node: '>= 12'}
 
   iron-webcrypto@1.2.1:
     resolution: {integrity: sha512-feOM6FaSr6rEABp/eDfVseKyTMDt+KGpeB35SkVn9Tyn0CqvVsY3EwI0v5i8nMHyJnzCIQf7nsy3p41TPkJZhg==}
@@ -7301,9 +7287,6 @@ packages:
     peerDependencies:
       svelte: ^3.56.0 || ^4.0.0 || ^5.0.0-next.120
 
-  memory-pager@1.5.0:
-    resolution: {integrity: sha512-ZS4Bp4r/Zoeq6+NLJpP+0Zzm0pR8whtGPf1XExKLJBAczGMnSi3It14OiNCStjQjM6NU1okjQGSxgEZN8eBYKg==}
-
   merge-stream@2.0.0:
     resolution: {integrity: sha512-abv/qOcuPfk3URPfDzmZU1LKmuw8kT+0nIHvKrKgFrwifol/doWcdA4ZqsWQ8ENrFKkd67Mfpo/LovbIUsbt3w==}
 
@@ -7482,36 +7465,6 @@ packages:
 
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
-
-  mongodb-connection-string-url@3.0.2:
-    resolution: {integrity: sha512-rMO7CGo/9BFwyZABcKAWL8UJwH/Kc2x0g72uhDWzG48URRax5TCIcJ7Rc3RZqffZzO/Gwff/jyKwCU9TN8gehA==}
-
-  mongodb@6.21.0:
-    resolution: {integrity: sha512-URyb/VXMjJ4da46OeSXg+puO39XH9DeQpWCslifrRn9JWugy0D+DvvBvkm2WxmHe61O/H19JM66p1z7RHVkZ6A==}
-    engines: {node: '>=16.20.1'}
-    peerDependencies:
-      '@aws-sdk/credential-providers': ^3.188.0
-      '@mongodb-js/zstd': ^1.1.0 || ^2.0.0
-      gcp-metadata: ^5.2.0
-      kerberos: ^2.0.1
-      mongodb-client-encryption: '>=6.0.0 <7'
-      snappy: ^7.3.2
-      socks: ^2.7.1
-    peerDependenciesMeta:
-      '@aws-sdk/credential-providers':
-        optional: true
-      '@mongodb-js/zstd':
-        optional: true
-      gcp-metadata:
-        optional: true
-      kerberos:
-        optional: true
-      mongodb-client-encryption:
-        optional: true
-      snappy:
-        optional: true
-      socks:
-        optional: true
 
   motion-dom@12.38.0:
     resolution: {integrity: sha512-pdkHLD8QYRp8VfiNLb8xIBJis1byQ9gPT3Jnh2jqfFtAsWUA3dEepDlsWe/xMpO8McV+VdpKVcp+E+TGJEtOoA==}
@@ -8671,10 +8624,6 @@ packages:
     resolution: {integrity: sha512-ZA6oR3T/pEyuqwMgAKT0/hAv8oAXckzbkmR0UkUosQ+Mc4RxGoJkRmwHgHufaenlyAgE1Mxgpdcrf75y6XcnDg==}
     engines: {node: '>=14.16'}
 
-  smart-buffer@4.2.0:
-    resolution: {integrity: sha512-94hK0Hh8rPqQl2xXc3HsaBoOXKV20MToPkcXvwbISWLEs+64sBq5kFgn2kJDHb1Pry9yrP0dxrCI9RRci7RXKg==}
-    engines: {node: '>= 6.0.0', npm: '>= 3.0.0'}
-
   smob@1.6.1:
     resolution: {integrity: sha512-KAkBqZl3c2GvNgNhcoyJae1aKldDW0LO279wF9bk1PnluRTETKBq0WyzRXxEhoQLk56yHaOY4JCBEKDuJIET5g==}
     engines: {node: '>=20.0.0'}
@@ -8682,10 +8631,6 @@ packages:
   smol-toml@1.9.0:
     resolution: {integrity: sha512-hpd+HLON7HdZXqYchMM/+LaTTbdK0AU3NngIJ4KVyWbY9bfQqdL9cD+4yf6dUoU2Ap4VsU0JkQi6FxAI1B2mXQ==}
     engines: {node: '>= 18'}
-
-  socks@2.8.7:
-    resolution: {integrity: sha512-HLpt+uLy/pxB+bum/9DzAgiKS8CX1EvbWxI4zlmgGCExImLdiad2iCwXT5Z4c9c3Eq8rP2318mPW2c+QbtjK8A==}
-    engines: {node: '>= 10.0.0', npm: '>= 3.0.0'}
 
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
@@ -8704,9 +8649,6 @@ packages:
 
   space-separated-tokens@2.0.2:
     resolution: {integrity: sha512-PEGlAwrG8yXGXRjW32fGbg66JAlOAwbObuqVoJpv/mRgoWDQfgH1wDPvtzWyUSNAXBGSk8h755YDbbcEy3SH2Q==}
-
-  sparse-bitfield@3.0.3:
-    resolution: {integrity: sha512-kvzhi7vqKTfkh0PZU+2D2PIllw2ymqJKujUcyPMd9Y75Nv4nPbGJZXNhxsgdQab2BmlDct1YnfQCguEvHr7VsQ==}
 
   split2@4.2.0:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
@@ -9058,7 +9000,7 @@ packages:
       '@sap/hana-client': ^2.14.22
       better-sqlite3: ^8.0.0 || ^9.0.0 || ^10.0.0 || ^11.0.0 || ^12.0.0
       ioredis: ^5.0.4
-      mongodb: ^5.8.0 || ^6.0.0
+      mongodb: '*'
       mssql: ^9.1.1 || ^10.0.0 || ^11.0.0 || ^12.0.0
       mysql2: ^2.2.5 || ^3.0.1
       oracledb: ^6.3.0 || ^7.0.0
@@ -10817,9 +10759,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.1':
     optional: true
 
-  '@farm.js/cli@0.1.80(a8da3834a419772d5ce83584c545c003)':
+  '@farm.js/cli@0.1.80(024295be942bee1d8383152d875a7c0f)':
     dependencies:
-      '@farm.js/core': 0.1.80(a8da3834a419772d5ce83584c545c003)
+      '@farm.js/core': 0.1.80(024295be942bee1d8383152d875a7c0f)
       '@farm.js/tunnel': 0.1.2
       commander: 11.1.0
       croner: 9.1.0
@@ -10889,11 +10831,11 @@ snapshots:
       - utf-8-validate
       - yaml
 
-  '@farm.js/core@0.1.80(a84d074886e175d62a28a7d1d7374975)':
+  '@farm.js/core@0.1.80(024295be942bee1d8383152d875a7c0f)':
     dependencies:
       '@farm.js/islx': 0.0.25(@tanstack/react-router@1.170.41(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))
       '@farming-labs/orm': 0.0.66
-      '@farming-labs/orm-runtime': 0.0.66(7d0aa16e241c807be8272748ea730390)
+      '@farming-labs/orm-runtime': 0.0.66(0be60ae1e62f295ddbc5eeadc867b412)
       '@farming-labs/orm-sql': 0.0.66
       '@formatjs/icu-messageformat-parser': 3.5.15
       '@jridgewell/trace-mapping': 0.3.31
@@ -10923,7 +10865,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@farming-labs/docs': link:packages/docs
-      '@tailwindcss/vite': 4.3.3(vite@7.3.7(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))
+      '@tailwindcss/vite': 4.3.3(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))
       '@vercel/og': 1.0.1(@types/node@22.20.5)
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
@@ -10987,11 +10929,11 @@ snapshots:
       - utf-8-validate
       - yaml
 
-  '@farm.js/core@0.1.80(a8da3834a419772d5ce83584c545c003)':
+  '@farm.js/core@0.1.80(8705bad2d51729b7ff3312393d59fdab)':
     dependencies:
       '@farm.js/islx': 0.0.25(@tanstack/react-router@1.170.41(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))
       '@farming-labs/orm': 0.0.66
-      '@farming-labs/orm-runtime': 0.0.66(7d0aa16e241c807be8272748ea730390)
+      '@farming-labs/orm-runtime': 0.0.66(0be60ae1e62f295ddbc5eeadc867b412)
       '@farming-labs/orm-sql': 0.0.66
       '@formatjs/icu-messageformat-parser': 3.5.15
       '@jridgewell/trace-mapping': 0.3.31
@@ -11021,7 +10963,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@farming-labs/docs': link:packages/docs
-      '@tailwindcss/vite': 4.3.3(vite@8.3.4(@types/node@22.20.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))
+      '@tailwindcss/vite': 4.3.3(vite@7.3.7(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))
       '@vercel/og': 1.0.1(@types/node@22.20.5)
       react: 19.2.4
       react-dom: 19.2.4(react@19.2.4)
@@ -11289,12 +11231,10 @@ snapshots:
     optionalDependencies:
       '@mikro-orm/core': 7.1.10
 
-  '@farming-labs/orm-mongo@0.0.66(mongodb@6.21.0(socks@2.8.7))':
+  '@farming-labs/orm-mongo@0.0.66':
     dependencies:
       '@farming-labs/orm': 0.0.66
       '@farming-labs/orm-mongoose': 0.0.66
-    optionalDependencies:
-      mongodb: 6.21.0(socks@2.8.7)
     transitivePeerDependencies:
       - mongoose
 
@@ -11316,7 +11256,7 @@ snapshots:
     dependencies:
       '@farming-labs/orm': 0.0.66
 
-  '@farming-labs/orm-runtime@0.0.66(7d0aa16e241c807be8272748ea730390)':
+  '@farming-labs/orm-runtime@0.0.66(0be60ae1e62f295ddbc5eeadc867b412)':
     dependencies:
       '@farming-labs/orm': 0.0.66
       '@farming-labs/orm-d1': 0.0.66
@@ -11327,7 +11267,7 @@ snapshots:
       '@farming-labs/orm-kv': 0.0.66
       '@farming-labs/orm-kysely': 0.0.66(kysely@0.28.17)
       '@farming-labs/orm-mikroorm': 0.0.66(@mikro-orm/core@7.1.10)
-      '@farming-labs/orm-mongo': 0.0.66(mongodb@6.21.0(socks@2.8.7))
+      '@farming-labs/orm-mongo': 0.0.66
       '@farming-labs/orm-mongoose': 0.0.66
       '@farming-labs/orm-neo4j': 0.0.66
       '@farming-labs/orm-prisma': 0.0.66(@prisma/client@6.19.2(prisma@6.19.2(magicast@0.5.4)(typescript@5.9.3))(typescript@5.9.3))
@@ -11336,7 +11276,7 @@ snapshots:
       '@farming-labs/orm-sql': 0.0.66
       '@farming-labs/orm-supabase': 0.0.66
       '@farming-labs/orm-surrealdb': 0.0.66(surrealdb@2.0.8(tslib@2.8.1)(typescript@5.9.3))
-      '@farming-labs/orm-typeorm': 0.0.66(typeorm@0.3.31(ioredis@5.11.1)(mongodb@6.21.0(socks@2.8.7))(pg@8.22.0))
+      '@farming-labs/orm-typeorm': 0.0.66(typeorm@0.3.31(ioredis@5.11.1)(pg@8.22.0))
       '@farming-labs/orm-unstorage': 0.0.66(@vercel/functions@3.9.11(@aws-sdk/credential-provider-web-identity@3.972.73)(ws@8.23.1))(db0@0.3.4(drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@prisma/client@6.19.2(prisma@6.19.2(magicast@0.5.4)(typescript@5.9.3))(typescript@5.9.3))(@xata.io/client@0.30.1(typescript@5.9.3))(kysely@0.28.17)(pg@8.22.0)(prisma@6.19.2(magicast@0.5.4)(typescript@5.9.3))))(ioredis@5.11.1)
       '@farming-labs/orm-xata': 0.0.66(@xata.io/client@0.30.1(typescript@5.9.3))
     optionalDependencies:
@@ -11394,12 +11334,12 @@ snapshots:
     optionalDependencies:
       surrealdb: 2.0.8(tslib@2.8.1)(typescript@5.9.3)
 
-  '@farming-labs/orm-typeorm@0.0.66(typeorm@0.3.31(ioredis@5.11.1)(mongodb@6.21.0(socks@2.8.7))(pg@8.22.0))':
+  '@farming-labs/orm-typeorm@0.0.66(typeorm@0.3.31(ioredis@5.11.1)(pg@8.22.0))':
     dependencies:
       '@farming-labs/orm': 0.0.66
       '@farming-labs/orm-sql': 0.0.66
     optionalDependencies:
-      typeorm: 0.3.31(ioredis@5.11.1)(mongodb@6.21.0(socks@2.8.7))(pg@8.22.0)
+      typeorm: 0.3.31(ioredis@5.11.1)(pg@8.22.0)
 
   '@farming-labs/orm-unstorage@0.0.66(@vercel/functions@3.9.11(@aws-sdk/credential-provider-web-identity@3.972.73)(ws@8.23.1))(db0@0.3.4(drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@prisma/client@6.19.2(prisma@6.19.2(magicast@0.5.4)(typescript@5.9.3))(typescript@5.9.3))(@xata.io/client@0.30.1(typescript@5.9.3))(kysely@0.28.17)(pg@8.22.0)(prisma@6.19.2(magicast@0.5.4)(typescript@5.9.3))))(ioredis@5.11.1)':
     dependencies:
@@ -11973,11 +11913,6 @@ snapshots:
     dependencies:
       '@modelcontextprotocol/core': 2.3.0
       zod: 4.6.7
-
-  '@mongodb-js/saslprep@1.6.0':
-    dependencies:
-      sparse-bitfield: 3.0.3
-    optional: true
 
   '@napi-rs/wasm-runtime@1.1.1':
     dependencies:
@@ -14806,14 +14741,6 @@ snapshots:
   '@types/validator@13.15.10':
     optional: true
 
-  '@types/webidl-conversions@7.0.3':
-    optional: true
-
-  '@types/whatwg-url@11.0.5':
-    dependencies:
-      '@types/webidl-conversions': 7.0.3
-    optional: true
-
   '@types/ws@8.18.2':
     dependencies:
       '@types/node': 22.20.5
@@ -15502,9 +15429,6 @@ snapshots:
       electron-to-chromium: 1.5.404
       node-releases: 2.0.53
       update-browserslist-db: 1.3.1(browserslist@4.28.8)
-
-  bson@6.10.4:
-    optional: true
 
   buffer-crc32@1.0.0: {}
 
@@ -17126,9 +17050,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ip-address@10.4.0:
-    optional: true
-
   iron-webcrypto@1.2.1: {}
 
   is-alphabetical@2.0.1: {}
@@ -17771,9 +17692,6 @@ snapshots:
       unist-util-visit: 2.0.3
       vfile-message: 2.0.4
 
-  memory-pager@1.5.0:
-    optional: true
-
   merge-stream@2.0.0: {}
 
   merge2@1.4.1: {}
@@ -18134,21 +18052,6 @@ snapshots:
     optional: true
 
   moment@2.31.0:
-    optional: true
-
-  mongodb-connection-string-url@3.0.2:
-    dependencies:
-      '@types/whatwg-url': 11.0.5
-      whatwg-url: 14.2.0
-    optional: true
-
-  mongodb@6.21.0(socks@2.8.7):
-    dependencies:
-      '@mongodb-js/saslprep': 1.6.0
-      bson: 6.10.4
-      mongodb-connection-string-url: 3.0.2
-    optionalDependencies:
-      socks: 2.8.7
     optional: true
 
   motion-dom@12.38.0:
@@ -20036,18 +19939,9 @@ snapshots:
 
   slash@5.1.0: {}
 
-  smart-buffer@4.2.0:
-    optional: true
-
   smob@1.6.1: {}
 
   smol-toml@1.9.0: {}
-
-  socks@2.8.7:
-    dependencies:
-      ip-address: 10.4.0
-      smart-buffer: 4.2.0
-    optional: true
 
   source-map-js@1.2.2: {}
 
@@ -20061,11 +19955,6 @@ snapshots:
   source-map@0.7.6: {}
 
   space-separated-tokens@2.0.2: {}
-
-  sparse-bitfield@3.0.3:
-    dependencies:
-      memory-pager: 1.5.0
-    optional: true
 
   split2@4.2.0: {}
 
@@ -20404,7 +20293,7 @@ snapshots:
       is-typed-array: 1.1.15
     optional: true
 
-  typeorm@0.3.31(ioredis@5.11.1)(mongodb@6.21.0(socks@2.8.7))(pg@8.22.0):
+  typeorm@0.3.31(ioredis@5.11.1)(pg@8.22.0):
     dependencies:
       '@sqltools/formatter': 1.2.5
       ansis: 4.4.0
@@ -20423,7 +20312,6 @@ snapshots:
       yargs: 17.7.3
     optionalDependencies:
       ioredis: 5.11.1
-      mongodb: 6.21.0(socks@2.8.7)
       pg: 8.22.0
     transitivePeerDependencies:
       - babel-plugin-macros
