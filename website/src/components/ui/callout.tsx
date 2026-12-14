@@ -90,23 +90,28 @@ export function Callout({ type = "note", title, children, className }: CalloutPr
     <div
       role="note"
       className={cn(
-        "callout-custom my-4 flex gap-0 overflow-x-hidden rounded-none border p-4 font-mono text-[9px]!",
+        "callout-custom my-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 rounded-none border py-3 font-mono text-[9px]!",
         style.border,
         style.bg,
         className,
       )}
     >
-      <div className={cn("shrink-0 -mt-1", style.iconClass)} aria-hidden>
-        <Icon className="h-3.5 w-3.5" strokeWidth={2} />
-      </div>
-      <div className="min-w-0 -mt-6 ml-2 flex-1 space-y-1">
-        {title && (
-          <p className={cn("font-mono uppercase tracking-tight", style.titleClass)}>{title}</p>
-        )}
-        <div className="h-px w-[calc(100%+10rem)] -mt-2 mx-auto ml-[-5rem] bg-black/10 dark:bg-white/10" />
-        <div className="text-black/80 pt-2 font-sans dark:text-white/80 [&>p:last-child]:mb-0 [&>p]:my-0">
-          {children}
-        </div>
+      <Icon aria-hidden className={cn("mt-1 ml-4 size-3.5", style.iconClass)} strokeWidth={2} />
+      {title && (
+        <>
+          <p
+            className={cn(
+              "m-0 pr-4 font-mono wrap-anywhere uppercase tracking-tight",
+              style.titleClass,
+            )}
+          >
+            {title}
+          </p>
+          <div aria-hidden className="col-span-full my-2 h-px bg-black/10 dark:bg-white/10" />
+        </>
+      )}
+      <div className="col-start-2 pr-4 font-sans wrap-anywhere text-black/80 dark:text-white/80 [&>p]:my-0">
+        {children}
       </div>
     </div>
   );
