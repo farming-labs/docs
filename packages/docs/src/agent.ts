@@ -806,6 +806,7 @@ export interface DocsMarkdownNotFoundOptions extends DocsDiscoveryApiRouteOption
   entry?: string;
   requestedPath: string;
   origin?: string;
+  /** Candidates for redirects and suggestions when the requested document is missing. */
   pages?: DocsMarkdownPage[];
   sitemap?: boolean | DocsSitemapConfig;
 }
@@ -3574,7 +3575,6 @@ export function createDocsMarkdownResponse(options: DocsMarkdownResponseOptions)
     entry = "docs",
     requestedPath,
     origin = new URL(request.url).origin,
-    pages: rawPages,
     sitemap,
     locale,
   } = options;
@@ -3592,8 +3592,6 @@ export function createDocsMarkdownResponse(options: DocsMarkdownResponseOptions)
     ...(locale ? { "Content-Language": locale } : {}),
     ...(varyHeader ? { Vary: varyHeader } : {}),
   };
-  const pages = rawPages ? filterDocsPagesByAccess(rawPages, options.principal) : undefined;
-
   if (!isDocsPageAccessAllowed(options.access, options.principal)) {
     return new Response("Not Found", {
       status: 404,
@@ -3606,6 +3604,8 @@ export function createDocsMarkdownResponse(options: DocsMarkdownResponseOptions)
   }
 
   if (!document) {
+    const { pages: rawPages } = options;
+    const pages = rawPages ? filterDocsPagesByAccess(rawPages, options.principal) : undefined;
     const recovery = resolveDocsMarkdownRecovery({ entry, requestedPath, pages, sitemap });
     if (recovery.redirect) {
       return new Response(null, {
