@@ -1634,6 +1634,24 @@ openGraph:
     expect(css.lastIndexOf("@property")).toBeLessThan(layerStart);
   });
 
+  it("ranks the adapter CSS above a host's Tailwind preflight", async () => {
+    const handler = createFarmDocsRuntimeHandler(config, {
+      clientEntry: "/farm-client.js",
+      loadReactModule: async () => ({
+        FarmDocsPage: ({ data }) => createElement("main", null, data.title),
+      }),
+    });
+
+    const response = await handler(new Request("https://farm.example/__farm_docs/browser.css"));
+    const css = (await response?.text()) ?? "";
+
+    // The page links this stylesheet before the host's, so its first statement fixes the order:
+    // the host's `base` layer (Tailwind's preflight) ranks below the adapter, and the layers the
+    // host declares later (`theme`, `components`, `utilities`) rank above it.
+    expect(css.startsWith("@layer base, farm-docs-adapter;\n")).toBe(true);
+    expect(css.match(/@layer [^{;]+;/g)).toEqual(["@layer base, farm-docs-adapter;"]);
+  });
+
   it("serves the renderer-neutral UI's layout rules in the same layer", async () => {
     const handler = createFarmDocsRuntimeHandler(config, {
       clientEntry: "/farm-client.js",

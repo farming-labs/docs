@@ -152,9 +152,15 @@ const FARM_DOCS_BROWSER_CSS_LAYER = "farm-docs-adapter";
  * The theme's precompiled browser CSS carries Tailwind's preflight and utilities outside any
  * cascade layer, and unlayered rules beat every layered one. Served as is, `.border` from it
  * overrode a host app's own `border-l-4` in `@layer utilities`. Inside a layer declared before
- * the host's stylesheets, it stays the lowest-priority default the host overrides, as it does
- * when the host compiles the theme itself. `@property` rules stay top-level: they register custom
- * properties and do not take part in the cascade.
+ * the host's stylesheets, the host's components and utilities override it, as they do when the
+ * host compiles the theme itself.
+ *
+ * The layer comes after `base`, which this stylesheet declares first. A host's Tailwind puts its
+ * preflight there, and the preflight resets every heading, margin, and padding the theme sets: a
+ * host's `h1 { font-size: inherit }` drew the page title at body size. The host's `theme` layer is
+ * declared after it by the host's own stylesheet, so the host's design tokens still win.
+ * `@property` rules stay top-level: they register custom properties and do not take part in the
+ * cascade.
  */
 function layerFarmDocsBrowserCss(css: string): string {
   const properties: string[] = [];
@@ -162,7 +168,7 @@ function layerFarmDocsBrowserCss(css: string): string {
     properties.push(rule.trim());
     return "";
   });
-  return `${properties.join("\n")}\n@layer ${FARM_DOCS_BROWSER_CSS_LAYER} {\n${rules}\n}\n`;
+  return `@layer base, ${FARM_DOCS_BROWSER_CSS_LAYER};\n${properties.join("\n")}\n@layer ${FARM_DOCS_BROWSER_CSS_LAYER} {\n${rules}\n}\n`;
 }
 
 let layeredFarmDocsBrowserCss: string | undefined;
