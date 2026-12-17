@@ -208,6 +208,8 @@ export async function compileFarmDocsEdgeManifest(
   }
   const handler = createFarmDocsRuntimeHandler(docsConfig, {
     rootDir: options.rootDir,
+    // All page representations in this build share one content snapshot.
+    immutableContent: true,
     clientEntry: options.clientEntry,
     stylesheets: options.stylesheets,
     loadUIModule: async () => ({
