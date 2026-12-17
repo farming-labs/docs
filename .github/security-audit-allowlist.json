@@ -34,8 +34,8 @@
     {
       "advisory": "GHSA-3r8g-jcqq-3p5j",
       "package": "@sveltejs/kit",
-      "expires": "2026-12-16",
-      "reason": "Patched only in SvelteKit 3.1.1; the 2.x line has no fix as of 2026-11-16 (2.70.4 does not include the linear-time remote form parser). The DoS needs `kit.experimental.remoteFunctions` with `form`, `query`, or `command` remote functions, which nothing in this repository enables. @sveltejs/kit 2.57.1 is a dev dependency of the SvelteKit example and an optional peer of @vercel/analytics through @astrojs/vercel; no published package depends on it. SvelteKit 3 removes `$app/stores`, which @farming-labs/svelte-theme still imports, so the example cannot move to the patched major until the theme supports it. Revisit with SvelteKit 3 support."
+      "expires": "2027-01-16",
+      "reason": "Patched only in SvelteKit 3.1.1; the 2.x line has no fix as of 2026-11-16 (2.70.4 does not include the linear-time remote form parser). The DoS needs `kit.experimental.remoteFunctions` with `form`, `query`, or `command` remote functions, which nothing in this repository enables. @sveltejs/kit 2.57.1 is a dev dependency of the SvelteKit example and an optional peer of @vercel/analytics through @astrojs/vercel; no published package depends on it. SvelteKit 3 removes `$app/stores`, which @farming-labs/svelte-theme still imports, so the example cannot move to the patched major until the theme supports it. Revisit with SvelteKit 3 support. Rechecked 2026-12-16: 2.70.4 is still the latest 2.x release, the lockfile resolves @sveltejs/kit 2.57.1, nothing enables remote functions, and the theme still imports `$app/stores` in DocsLayout, DocsPage and AskAIDialog."
     },
     {
       "advisory": "GHSA-5qxq-cgm8-6j7r",
