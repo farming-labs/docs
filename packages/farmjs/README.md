@@ -164,7 +164,9 @@ stops an edge build that has guarded docs pages.
 Farm edge targets use the adapter's build-time compiler automatically. It
 precompiles pages, client-navigation data, CSS, Markdown, search, sitemap,
 robots, and agent-discovery responses so the deployed Worker does not import
-the Node server runtime.
+the Node server runtime. The compiler reads the navigation tree once per
+snapshot and rebuilds it on the next build, so edits appear without clearing
+a cache.
 
 The snapshot cannot preserve features that need live server callbacks or
 mutable sessions. Disable the default MCP and production telemetry surfaces in

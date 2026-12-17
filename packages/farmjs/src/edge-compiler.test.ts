@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as content from "./content.js";
 import { compileFarmDocsEdgeManifest } from "./edge-compiler.js";
 
 const roots: string[] = [];
@@ -23,6 +24,7 @@ async function createFixture() {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
 });
 
@@ -81,6 +83,31 @@ describe("compileFarmDocsEdgeManifest", () => {
     }
     expect(JSON.stringify(manifest)).not.toContain(root);
     expect(JSON.stringify(manifest)).not.toContain(contentDir);
+  });
+
+  it("reads the navigation tree once per snapshot and picks up edits on rebuild", async () => {
+    const { root, contentDir } = await createFixture();
+    const readTree = vi.spyOn(content, "loadDocsNavTree");
+    const compile = () =>
+      compileFarmDocsEdgeManifest(
+        { entry: "docs", contentDir, mcp: false, telemetry: false },
+        { rootDir: root, clientEntry: "/farm-client.js", stylesheets: [] },
+      );
+    const first = await compile();
+    expect(readTree).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(first.navigation["/docs"]!.body).data.flatPages).toContainEqual(
+      expect.objectContaining({ name: "Guide", url: "/docs/guide" }),
+    );
+
+    await fs.writeFile(
+      path.join(contentDir, "guide", "page.md"),
+      "---\ntitle: Updated\n---\n# Updated\n",
+    );
+    const second = await compile();
+    expect(readTree).toHaveBeenCalledTimes(2);
+    expect(
+      JSON.parse(second.routes["/docs/__farm_docs_data.json"]!.body).data.flatPages,
+    ).toContainEqual(expect.objectContaining({ name: "Updated", url: "/docs/guide" }));
   });
 
   it("compiles pages with the docs config's MDX plugins", async () => {
