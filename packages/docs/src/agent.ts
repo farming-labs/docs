@@ -3744,7 +3744,7 @@ export function createDocsMarkdownResponse(options: DocsMarkdownResponseOptions)
   });
 }
 
-export function findDocsMarkdownPage<T extends DocsMarkdownPage>(
+export function findDocsMarkdownPage<T extends Pick<DocsMarkdownPage, "url" | "slug">>(
   entry: string,
   pages: T[],
   requestedPath: string,

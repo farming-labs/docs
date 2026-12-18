@@ -137,6 +137,12 @@ cannot negotiate `Accept: text/markdown`, so agents
 use the `.md` URL the page links to. Markdown, search, `llms.txt`, and MCP keep
 rendering on request.
 
+On a server with immutable files, the first Markdown request lists the source
+paths and reads the matching page and its optional `agent.md`. Search, the
+sitemap, and suggestions for a missing page need the full index. The server
+reuses pages it already read when it builds that index. A new server picks up
+the files from the next build.
+
 ## Static 404 page on Vercel
 
 Farm's `experimental.staticNotFound` sends URLs no route answers to a static
