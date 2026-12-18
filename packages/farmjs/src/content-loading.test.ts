@@ -32,12 +32,58 @@ beforeEach(() => {
   write("private.md", "---\naudience: agent\n---\n# Runbook");
 });
 
+it("refreshes every representation after same-size edits and removals in a reused editable handler", async () => {
+  const handle = createFarmDocsRuntimeHandler(
+    { ...config, llmsTxt: true },
+    { rootDir, immutableContent: false },
+  );
+  const body = async (pathname: string) => (await handle(request(pathname)))?.text();
+  for (const [term, absent] of [
+    ["firstquartz", "otherquartz"],
+    ["otherquartz", "firstquartz"],
+  ]) {
+    write("fresh.md", `# Fresh\n\n${term}`);
+    expect(await body("/docs/fresh.md")).toContain(term);
+    expect(await body("/api/docs?query=" + term)).toContain("/docs/fresh");
+    expect(await body("/api/docs?query=" + absent)).not.toContain("/docs/fresh");
+    expect(await body("/llms-full.txt")).toContain(term);
+  }
+  fs.unlinkSync(path.join(rootDir, "docs", "fresh.md"));
+  expect(await handle(request("/docs/fresh.md"))).toBeNull();
+  expect(await body("/api/docs?query=otherquartz")).not.toContain("/docs/fresh");
+  expect(await body("/llms-full.txt")).not.toContain("otherquartz");
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   fs.rmSync(rootDir, { recursive: true, force: true });
 });
 
 describe("Farm.js content loading", () => {
+  it.each([false, true])(
+    "reserves agent.md for its owner without hiding agent pages (bundled %s)",
+    async (bundled) => {
+      function server(withPage: boolean) {
+        if (withPage) write("guide/agent/page.md", "# Agent UI");
+        return createDocsServer({
+          ...config,
+          rootDir,
+          _preloadedContent: bundled
+            ? {
+                "/docs/guide/page.mdx": "# Guide",
+                "/docs/guide/agent.md": "# Agent guide",
+                ...(withPage ? { "/docs/guide/agent/page.md": "# Agent UI" } : {}),
+              }
+            : undefined,
+        });
+      }
+      const docs = server(false);
+      const target = { pathname: "/docs/guide/agent" };
+      expect(await (await docs.handle(request("/docs/guide.md")))?.text()).toContain("Agent guide");
+      await expect(docs.load(target)).rejects.toMatchObject({ status: 404 });
+      expect((await server(true).load(target)).sourcePath).toBe("/docs/guide/agent/page.md");
+    },
+  );
   it("lists human prerender paths in file order without reading sidecars or timestamps", () => {
     write("guide/index.md", "# Alternate");
     write("guide/hidden.mdx", "---\naudience: agent\n---\n# Hidden");

@@ -1294,7 +1294,11 @@ describe("buildApiReferenceOperationPagesAsync", () => {
 
     const operationUrl = pages[1]?.url;
     expect(operationUrl).toBeTruthy();
+    const readPages = vi.fn(() => []);
     const markdownResponse = await createApiReferenceOperationMarkdownResponse(config, {
+      get pages() {
+        return readPages();
+      },
       request: new Request(`https://docs.example.com${operationUrl}.md`),
       framework: "astro",
       rootDir,
@@ -1316,6 +1320,9 @@ describe("buildApiReferenceOperationPagesAsync", () => {
     expect(markdown).toContain("`GET /widgets`");
 
     const sharedApiResponse = await createApiReferenceOperationMarkdownResponse(config, {
+      get pages() {
+        return readPages();
+      },
       request: new Request(
         `https://docs.example.com/api/docs?format=markdown&path=${encodeURIComponent(operationUrl ?? "")}`,
       ),
@@ -1324,6 +1331,17 @@ describe("buildApiReferenceOperationPagesAsync", () => {
       baseUrl: "https://docs.example.com",
     });
     expect(sharedApiResponse?.status).toBe(200);
+    expect(readPages).not.toHaveBeenCalled();
+    const missing = await createApiReferenceOperationMarkdownResponse(config, {
+      request: new Request(`https://docs.example.com${operationUrl}-missing.md`),
+      framework: "astro",
+      rootDir,
+      get pages() {
+        return readPages();
+      },
+    });
+    expect(missing?.status).toBe(404);
+    expect(readPages).toHaveBeenCalledTimes(1);
 
     await expect(
       createApiReferenceOperationMarkdownResponse(config, {
