@@ -87,18 +87,27 @@ export function createFarmDocsNavigator(input: {
   let requestSequence = 0;
   let disposed = false;
 
+  function cancelPending() {
+    if (!request) return;
+    request.controller.abort();
+    request = null;
+    input.environment.setPending(false);
+  }
+
   async function navigate(href: string, options: FarmDocsNavigationOptions): Promise<void> {
     if (disposed) return;
 
     const currentUrl = new URL(input.environment.getHref());
     const url = new URL(href, currentUrl);
     if (!isDocsNavigationUrl(url, input.config, currentData, currentUrl.origin)) {
+      cancelPending();
       input.environment.assign(url.href);
       return;
     }
 
     const renderedUrl = new URL(currentData.url, currentUrl.origin);
     if (url.pathname === renderedUrl.pathname && url.search === renderedSearch) {
+      cancelPending();
       if (options.history !== "none") input.environment.updateHistory(options.history, url);
       if (options.scroll) input.environment.scheduleScroll(url);
       return;
@@ -152,7 +161,7 @@ export function createFarmDocsNavigator(input: {
       renderedSearch = url.search;
       input.onData(payload.data, options.scroll ? url : null);
     } catch (error) {
-      if (isAbortError(error) || disposed) return;
+      if (disposed || request?.id !== nextRequest.id || isAbortError(error)) return;
       if (options.fallback === "reload") input.environment.reload();
       else input.environment.assign(url.href);
     } finally {
@@ -167,9 +176,7 @@ export function createFarmDocsNavigator(input: {
     navigate,
     dispose() {
       disposed = true;
-      request?.controller.abort();
-      request = null;
-      input.environment.setPending(false);
+      cancelPending();
     },
   };
 }
