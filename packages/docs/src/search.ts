@@ -2401,35 +2401,40 @@ function splitPageIntoSections(
 
 // Only the page index retains and compares the exact source. An edit or eviction
 // gives it a new revision, invalidating sections without retaining another source.
-type PreparedSection = Omit<DocsSearchDocument, "content"> & {
-  content: string | [start: number, end: number];
-};
-
 const preparedSearchSections = createPreparedContentCache<{
   revision: symbol;
-  sections: PreparedSection[];
+  sections: DocsSearchDocument[];
 }>();
 
-function copySection(document: PreparedSection, content: string): DocsSearchDocument {
-  return {
+function copySearchDocuments(documents: DocsSearchDocument[]): DocsSearchDocument[] {
+  return documents.map((document) => ({
     ...document,
-    content,
     ...(document.package ? { package: [...document.package] } : {}),
     ...(document.tags ? { tags: [...document.tags] } : {}),
-  };
+  }));
 }
 
-function prepareSections(text: string, sections: DocsSearchDocument[]): PreparedSection[] {
-  // Markdown headings overlap. Advance by the match start so nested headings
-  // can reuse their parent's text. Stop searching after a full unmatched scan.
+function prepareSections(text: string, documents: DocsSearchDocument[]) {
+  const sections = copySearchDocuments(documents);
+  // Nested sections overlap. Slice the indexed page once on admission so warm
+  // searches can reuse the same strings as keys in the normalized field cache.
   let cursor = 0;
-  return sections.map((section) => {
+  let extra = 0;
+  for (const section of sections) {
     const start = text.indexOf(section.content, cursor);
-    cursor = start === -1 ? text.length : start;
-    const copy: PreparedSection = copySection(section, section.content);
-    if (start !== -1) copy.content = [start, start + section.content.length];
-    return copy;
-  });
+    if (start === -1) {
+      extra += section.content.length;
+      cursor = text.length;
+    } else {
+      section.content = text.slice(start, start + section.content.length);
+      cursor = start;
+    }
+  }
+  // Charge the shared page once, plus unmatched text and each section's metadata.
+  const metadata = JSON.stringify(sections, (key, value) =>
+    key === "content" ? undefined : value,
+  );
+  return { sections, size: text.length + extra + metadata.length };
 }
 
 export function buildDocsSearchDocuments(
@@ -2463,22 +2468,11 @@ export function buildDocsSearchDocuments(
     if (!page) return [base];
     let sections: DocsSearchDocument[];
     if (cached && cached.revision === revision) {
-      sections = cached.sections.map((section) =>
-        copySection(
-          section,
-          typeof section.content === "string"
-            ? section.content
-            : base.content.slice(...section.content),
-        ),
-      );
+      sections = copySearchDocuments(cached.sections);
     } else {
       sections = splitPageIntoSections(page, audience);
-      const compact = prepareSections(base.content, sections);
-      preparedSearchSections.set(
-        key,
-        { revision, sections: compact },
-        JSON.stringify(compact).length,
-      );
+      const prepared = prepareSections(base.content, sections);
+      preparedSearchSections.set(key, { revision, sections: prepared.sections }, prepared.size);
     }
     return base.content || sections.length === 0 ? [base, ...sections] : sections;
   });

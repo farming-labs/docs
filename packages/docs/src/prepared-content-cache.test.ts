@@ -109,6 +109,25 @@ describe("prepared content", () => {
     expect(buildDocsSearchDocuments([page])).toEqual(expected);
   });
 
+  it("does not slice the same section text again on a warm search", () => {
+    const page = {
+      url: "/docs/warm-sections",
+      title: "Guide",
+      content: "## Install\n\nInstall the package.\n\n### Verify\n\nCheck the version.",
+    };
+    const expected = buildDocsSearchDocuments([page]);
+    const slice = vi.spyOn(String.prototype, "slice");
+    let slicedPage: boolean;
+    try {
+      const repeated = buildDocsSearchDocuments([{ ...page }]);
+      slicedPage = slice.mock.contexts.some((value) => value === expected[0].content);
+      expect(repeated).toEqual(expected);
+    } finally {
+      slice.mockRestore();
+    }
+    expect(slicedPage).toBe(false);
+  });
+
   it("keeps two working sets without retaining their source twice", () => {
     const pages = (root: string) =>
       Array.from({ length: 45 }, (_, i) => ({
