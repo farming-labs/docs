@@ -1,4 +1,5 @@
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+let lastModifiedFormat: Intl.DateTimeFormat | undefined;
 
 /** Formats docs timestamps without allowing the deployment timezone to change the calendar day. */
 export function formatDocsLastModifiedDate(value: string | Date): string | undefined {
@@ -7,10 +8,11 @@ export function formatDocsLastModifiedDate(value: string | Date): string | undef
   const date = normalized instanceof Date ? normalized : new Date(normalized);
   if (Number.isNaN(date.getTime())) return undefined;
 
-  return date.toLocaleDateString("en-US", {
+  lastModifiedFormat ??= new Intl.DateTimeFormat("en-US", {
     year: "numeric",
     month: "long",
     day: "numeric",
     timeZone: "UTC",
   });
+  return lastModifiedFormat.format(date);
 }
