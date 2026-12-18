@@ -27,6 +27,10 @@ export default withDocs(
 );
 ```
 
+Keep `entry: "docs"` and set `docsPath: "/manual"` in `docs.config.ts` to publish
+`docs/guide.md` at `/manual/guide`. Use `docsPath: "/"` or `docsPath: ""` on a
+docs-only site for `/guide`. The docs API keeps its own route.
+
 Farm discovers `docs.config.ts` from the application root. The wrapper writes
 an adapter runtime descriptor into Farm's `docs` configuration. Farm uses that
 versioned contract to load page rendering, server behavior, and MDX integration

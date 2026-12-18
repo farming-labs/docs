@@ -8,6 +8,7 @@ import type {
 } from "@farming-labs/docs";
 import { createElement, type ComponentType } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
+import { farmDocsPath } from "./page-path.js";
 import { loadDocsContent } from "./content.js";
 import { FarmDocsPageRenderer } from "./page.js";
 import { getFarmDocsIconSprite } from "./icon-sprite.js";
@@ -172,7 +173,7 @@ export async function compileFarmDocsEdgeManifest(
   assertSerializableEdgeConfig(docsConfig);
 
   const entry = String(config.entry || "docs").replace(/^\/+|\/+$/g, "") || "docs";
-  const docsPath = normalizePublicPath(config.docsPath, `/${entry}`);
+  const docsPath = farmDocsPath(config);
   const cloud = config.cloud;
   const apiPath = normalizePublicPath(
     cloud && typeof cloud === "object" && "apiRoute" in cloud
@@ -185,7 +186,7 @@ export async function compileFarmDocsEdgeManifest(
     ? rawContentDir
     : path.resolve(options.rootDir, rawContentDir);
   const absolutePaths = [path.resolve(options.rootDir), path.resolve(contentDir)];
-  const pages = loadDocsContent(contentDir, entry).sort((left, right) =>
+  const pages = loadDocsContent(contentDir, docsPath.slice(1)).sort((left, right) =>
     left.url.localeCompare(right.url),
   );
   const pageComponents = new Map<string, ComponentType<any>>();
@@ -226,7 +227,7 @@ export async function compileFarmDocsEdgeManifest(
   const markdown: Record<string, FarmDocsCompiledResponse> = {};
 
   for (const page of pages) {
-    const pathname = page.slug ? `${docsPath}/${page.slug}` : docsPath;
+    const pathname = page.url;
     await compileRoute(routes, pathname, handler, absolutePaths);
     await compileRoute(navigation, pathname, handler, absolutePaths, {
       headers: { [FARM_DOCS_NAVIGATION_HEADER]: "1" },
@@ -267,7 +268,7 @@ export async function compileFarmDocsEdgeManifest(
     "/sitemap.xml",
     "/sitemap.md",
     "/robots.txt",
-    `${docsPath}/sitemap.md`,
+    `${docsPath === "/" ? "" : docsPath}/sitemap.md`,
   ];
   for (const pathname of publicCandidates) {
     if (!routes[normalizePathname(pathname)]) {

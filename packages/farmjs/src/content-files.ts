@@ -8,6 +8,7 @@ import {
   resolveDocsAudienceMdxContent,
   resolveDocsPageAudience,
 } from "@farming-labs/docs";
+import { farmDocsPageUrl } from "./page-path.js";
 import type { ContentPage } from "./content.js";
 
 export interface DocsContentFile {
@@ -40,7 +41,7 @@ export function listDocsContentFiles(contentDir: string, entry: string): DocsCon
       const baseName = name.replace(/\.(md|mdx)$/, "");
       const isIndex = baseName === "index" || baseName === "page";
       const slug = isIndex ? slugParts.join("/") : [...slugParts, baseName].join("/");
-      const url = slug ? `/${entry}/${slug}` : `/${entry}`;
+      const url = farmDocsPageUrl(entry, slug);
       files.push({ path: full, slug, url, baseName, isIndex });
     }
   }
