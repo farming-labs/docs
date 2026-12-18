@@ -29,6 +29,21 @@ afterEach(async () => {
 });
 
 describe("compileFarmDocsEdgeManifest", () => {
+  it("uses the same encoded key for requests and compiled responses", async () => {
+    const { root, contentDir } = await createFixture();
+    await fs.writeFile(path.join(contentDir, "café guide.md"), "# Coffee");
+    const manifest = await compileFarmDocsEdgeManifest(
+      { entry: "docs", contentDir, mcp: false, telemetry: false, ai: { enabled: false } },
+      { rootDir: root, clientEntry: "/client.js", stylesheets: [] },
+    );
+    const page = "/docs/caf%C3%A9%20guide";
+    expect(manifest.routes[page]?.body).toContain("Coffee");
+    expect(manifest.routes[page + ".md"]?.body).toContain("# Coffee");
+    expect(manifest.navigation[page]?.body).toBe(
+      manifest.routes[page + "/__farm_docs_data.json"]?.body,
+    );
+    expect(manifest.api.markdown["café guide"]?.body).toContain("# Coffee");
+  });
   it.each(["/learn", "/"])("compiles page URLs and search for %s", async (docsPath) => {
     const { root, contentDir } = await createFixture();
     const manifest = await compileFarmDocsEdgeManifest(

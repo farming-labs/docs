@@ -133,7 +133,7 @@ import {
   readDocsContentFile,
   type DocsContentFile,
 } from "./content-files.js";
-import { farmDocsPageUrl, farmDocsPath } from "./page-path.js";
+import { farmDocsLink, farmDocsPageUrl, farmDocsPath, farmDocsSourceSlug } from "./page-path.js";
 import farmDocsBrowserCss from "./browser-css.generated.js";
 import { FARM_DOCS_UNIVERSAL_CSS } from "./universal-css.js";
 import { hasUnserializableValues } from "./config-values.js";
@@ -595,7 +595,7 @@ function navigationItemUrl(item: FarmDocsNavigationItem, entry: string): string 
   if (item.href?.trim()) return item.href.trim();
   if (typeof item.slug !== "string") return undefined;
   const slug = item.slug.replace(/^\/+|\/+$/g, "");
-  return farmDocsPageUrl(entry, slug);
+  return farmDocsLink(entry, slug);
 }
 
 function navTreeFromNavigation(config: Record<string, any>, entry: string): NavTree | null {
@@ -1358,7 +1358,10 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     );
     const flatPages = flattenNavTree(tree);
 
-    const slug = ctx.slug;
+    const slug = farmDocsSourceSlug(ctx.slug);
+    if (slug === null) {
+      throw Object.assign(new Error(`Page not found: ${pathname}`), { status: 404 });
+    }
     const isIndex = slug === "";
     const currentUrl = farmDocsPageUrl(entry, slug);
 
@@ -3365,9 +3368,7 @@ export function listFarmDocsPages(
   // Agent-only pages have no HTML page to prerender.
   return listDocsContentFiles(contentDir, entry)
     .filter((file) => !resolveDocsPageAudience(matter(fs.readFileSync(file.path)).data.audience))
-    .map((page) =>
-      !page.slug ? docsPath : docsPath === "/" ? `/${page.slug}` : `${docsPath}/${page.slug}`,
-    );
+    .map((page) => farmDocsPageUrl(docsPath.slice(1), page.slug));
 }
 
 /**

@@ -31,6 +31,11 @@ Keep `entry: "docs"` and set `docsPath: "/manual"` in `docs.config.ts` to publis
 `docs/guide.md` at `/manual/guide`. Use `docsPath: "/"` or `docsPath: ""` on a
 docs-only site for `/guide`. The docs API keeps its own route.
 
+Use the filename as written on disk. For example, `docs/café guide.md` has the
+public path `/docs/caf%C3%A9%20guide`. Page discovery, navigation, and Markdown
+links use the same encoded path. A configured sidebar slug such as
+`storage#hosted` keeps its query string and fragment intact.
+
 Farm discovers `docs.config.ts` from the application root. The wrapper writes
 an adapter runtime descriptor into Farm's `docs` configuration. Farm uses that
 versioned contract to load page rendering, server behavior, and MDX integration
