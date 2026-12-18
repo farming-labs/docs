@@ -269,6 +269,39 @@ describe("createFarmDocsNavigator", () => {
     expect(test.history).toEqual([{ mode: "push", url: "https://docs.example/docs/fast" }]);
   });
 
+  it.each(["anchor", "assign", "reload"] as const)(
+    "ignores an obsolete page import after a newer navigation (%s)",
+    async (scenario) => {
+      const entered = Promise.withResolvers<void>();
+      const finish = Promise.withResolvers<void>();
+      const test = harness(
+        async (url) => Response.json({ data: page(requestedPage(url), "Guide") }),
+        async (next) => {
+          if (next.url === "/docs/slow") {
+            entered.resolve();
+            await finish.promise;
+          }
+        },
+      );
+      const push = { history: "push", scroll: true, fallback: "assign" } as const;
+      const slow = test.navigator.navigate(
+        "/docs/slow",
+        scenario === "reload" ? { history: "none", scroll: false, fallback: "reload" } : push,
+      );
+      await entered.promise;
+      const latest = scenario === "anchor" ? "/docs#usage" : "/docs/fast";
+      await test.navigator.navigate(latest, push);
+      expect(test.pending.at(-1)).toBe(false);
+      if (scenario === "anchor") finish.resolve();
+      else finish.reject(new Error("stale module failed"));
+      await slow;
+      expect(test.history).toEqual([{ mode: "push", url: "https://docs.example" + latest }]);
+      expect(test.data.map(({ page }) => page.url)).toEqual(scenario === "anchor" ? [] : [latest]);
+      expect(test.assigned).toEqual([]);
+      expect(test.reloads()).toBe(0);
+    },
+  );
+
   it("asks the page's own URL for its data when the data file does not answer", async () => {
     const fetchImpl = vi.fn<FarmDocsNavigationEnvironment["fetch"]>(async (url) =>
       new URL(url).pathname.endsWith("/__farm_docs_data.json")

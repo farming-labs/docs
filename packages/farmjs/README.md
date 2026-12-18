@@ -262,7 +262,9 @@ export const hydrateFarmDocs: FarmDocsUIModule["hydrateFarmDocs"] = ({ config, d
 `description`, `rawContent` (the page's Markdown), and the previous and next
 pages. `createFarmDocsNavigator()` from `@farming-labs/farmjs/navigation` moves
 between docs pages without a reload: it fetches the next page's `data` from the
-engine and hands it to your UI.
+engine and hands it to your UI. A later navigation, including a jump to a
+heading on the current page, cancels the earlier one. A late module failure
+cannot redirect the reader away from the page they chose.
 
 Limits:
 
