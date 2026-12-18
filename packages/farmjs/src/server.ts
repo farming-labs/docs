@@ -1055,6 +1055,7 @@ function findPageInMap(contentMap: ContentFileMap, dirPrefix: string, slug: stri
       ];
 
   for (const key of candidates) {
+    if (key.endsWith("/agent.md")) continue;
     const raw = contentMap[key];
     if (raw) {
       return {
@@ -1398,6 +1399,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
         ];
 
         for (const candidate of candidates) {
+          if (path.basename(candidate) === "agent.md") continue;
           if (fs.existsSync(candidate)) {
             filePath = candidate;
             relPath = path.relative(ctx.contentDirAbs, candidate);
