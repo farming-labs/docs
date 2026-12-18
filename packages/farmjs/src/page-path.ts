@@ -7,5 +7,29 @@ export function farmDocsPath(config: { entry?: unknown; docsPath?: unknown }): s
 
 export function farmDocsPageUrl(entry: string, slug: string): string {
   const prefix = entry ? `/${entry}` : "";
-  return slug ? `${prefix}/${slug}` : prefix || "/";
+  return slug ? `${prefix}/${slug.split("/").map(encodeURIComponent).join("/")}` : prefix || "/";
+}
+
+/** Match source filenames without interpreting a segment as a new path. */
+export function farmDocsSourceSlug(slug: string): string | null {
+  if (!slug.includes("%")) return slug;
+  const parts = slug.split("/");
+  for (let i = 0; i < parts.length; i++) {
+    let name: string;
+    try {
+      name = decodeURIComponent(parts[i]);
+    } catch {
+      return null;
+    }
+    if (
+      name === "." ||
+      name === ".." ||
+      name.includes("/") ||
+      name.includes("\\") ||
+      name.includes("\0")
+    )
+      return null;
+    parts[i] = name;
+  }
+  return parts.join("/");
 }
