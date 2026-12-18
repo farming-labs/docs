@@ -639,7 +639,7 @@ function prepareDocsSearchQuery(query: string): PreparedDocsSearchQuery {
 }
 
 function matchNormalizedLiteralField(query: PreparedDocsSearchQuery, value: string): number {
-  if (!query.literalPattern || !value) return 0;
+  if (!query.literalPattern || !value.includes(query.literalPhrase)) return 0;
   // A first pass can expose trailing punctuation when the original field ended in whitespace.
   const text = "?!.,;:".includes(value.slice(-1)) ? normalizeSearchPhrase(value) : value;
   if (text === query.literalPhrase) return 2;
@@ -1206,23 +1206,23 @@ function getPageAudienceSearchText(
 
 // Search warnings strip every page's markdown on each query. The text depends only
 // on these inputs, so an edited source or contract misses.
-const pageAudienceIndexContents = createPreparedContentCache<string>(4_096, 16_000_000);
+const pageAudienceIndexContents = createPreparedContentCache<{ source: string; content: string }>(
+  4_096,
+  16_000_000,
+);
 
 function getPageAudienceIndexContent(
   page: DocsSearchSourcePage,
   audience: DocsContentAudience,
 ): string {
-  const key = JSON.stringify([
-    audience,
-    getPageAudienceSource(page, audience),
-    renderPageAgentContractMarkdown(page.agent),
-  ]);
+  const source = getPageAudienceSource(page, audience);
+  const key = JSON.stringify([audience, page.url, renderPageAgentContractMarkdown(page.agent)]);
   const cached = pageAudienceIndexContents.get(key);
-  if (cached !== undefined) return cached;
+  if (cached && cached.source === source) return cached.content;
   const content = normalizeWhitespace(
     [getPageAudienceSearchText(page, audience), getPageAgentContractSearchText(page)].join(" "),
   );
-  pageAudienceIndexContents.set(key, content, content.length);
+  pageAudienceIndexContents.set(key, { source, content }, source.length + content.length);
   return content;
 }
 
@@ -2399,7 +2399,12 @@ function splitPageIntoSections(
   });
 }
 
-const preparedSearchDocuments = createPreparedContentCache<DocsSearchDocument[]>();
+// The page text already lives in pageAudienceIndexContents. Keeping a second copy here
+// evicts sections from large sites, forcing the next query to parse them again.
+const preparedSearchSections = createPreparedContentCache<{
+  source: string;
+  sections: DocsSearchDocument[];
+}>();
 
 function copySearchDocuments(documents: DocsSearchDocument[]): DocsSearchDocument[] {
   return documents.map((document) => ({
@@ -2418,37 +2423,39 @@ export function buildDocsSearchDocuments(
 
   const prepared = filterDocsPagesByAudience(pages, audience).map((rawPage) => {
     const page = localizeDocsSearchPage(rawPage, rawPage.locale);
-    // Content-based keys also cover fresh page objects and in-place edits. Do not
-    // cache access decisions, query results, or mutable custom-adapter context.
+    const base = pageToSearchDocument(page, audience);
+    if (strategy === "page") return { base };
+    // Compare the exact source separately so a hit never serializes the entire file.
+    const source = getPageAudienceSource(page, audience);
     const key = JSON.stringify([
-      strategy,
       audience,
       page.title,
       page.url,
       page.description,
       page.locale,
-      getPageAudienceSource(page, audience),
-      renderPageAgentContractMarkdown(page.agent),
+      audience === "agent" ? renderPageAgentContractMarkdown(page.agent) : undefined,
       resolveDocsSearchPageScope(page),
     ]);
-    const cached = preparedSearchDocuments.get(key);
-    return { page, key, cached };
+    const cached = preparedSearchSections.get(key);
+    return { base, page, key, source, cached };
   });
 
   // Read the entire working set before admitting misses. Otherwise a corpus
   // larger than the cache evicts each upcoming hit during a sequential scan.
-  return prepared.flatMap(({ page, key, cached }) => {
-    if (cached) return copySearchDocuments(cached);
-    const base = pageToSearchDocument(page, audience);
-    const sections = strategy === "page" ? [] : splitPageIntoSections(page, audience);
-    const documents =
-      sections.length === 0 ? [base] : [...(base.content ? [base] : []), ...sections];
-    preparedSearchDocuments.set(
-      key,
-      copySearchDocuments(documents),
-      JSON.stringify(documents).length,
-    );
-    return documents;
+  return prepared.flatMap(({ base, page, key, source, cached }) => {
+    if (!page) return [base];
+    let sections: DocsSearchDocument[];
+    if (cached && cached.source === source) {
+      sections = copySearchDocuments(cached.sections);
+    } else {
+      sections = splitPageIntoSections(page, audience);
+      preparedSearchSections.set(
+        key,
+        { source, sections: copySearchDocuments(sections) },
+        source.length + JSON.stringify(sections).length,
+      );
+    }
+    return base.content || sections.length === 0 ? [base, ...sections] : sections;
   });
 }
 

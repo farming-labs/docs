@@ -74,6 +74,7 @@ import {
   resolvePageReadingTime,
   resolveReadingTimeOptions,
   resolveDocsSitemapPageLastmod,
+  resolveDocsSitemapRequest,
   resolveDocsAgentsFormat,
   resolveDocsSkillFormat,
   inferDocsTelemetryAgentSurface,
@@ -120,13 +121,17 @@ import {
 } from "@farming-labs/docs/agent-skills-bundle";
 import {
   loadDocsNavTree,
-  loadDocsContent,
   flattenNavTree,
   normalizeDocsFrontmatterLastmod,
   readFarmDocsLastModifiedManifest,
   resolveFarmDocsSourceLastModified,
 } from "./content.js";
 import type { PageNode, NavNode, NavTree, ContentPage } from "./content.js";
+import {
+  listDocsContentFiles,
+  readDocsContentFile,
+  type DocsContentFile,
+} from "./content-files.js";
 import farmDocsBrowserCss from "./browser-css.generated.js";
 import { FARM_DOCS_UNIVERSAL_CSS } from "./universal-css.js";
 import { hasUnserializableValues } from "./config-values.js";
@@ -715,16 +720,6 @@ function joinPathParts(...parts: string[]): string {
 
 function toPosixPath(value: string): string {
   return value.replace(/\\/g, "/");
-}
-
-// Search, llms, and MCP pages are agent-facing: report the file relative to the
-// content directory so the server's own filesystem layout never leaves it.
-function withContentRelativeSourcePaths(pages: ContentPage[], contentDir: string): ContentPage[] {
-  return pages.map((page) =>
-    page.sourcePath
-      ? { ...page, sourcePath: toPosixPath(path.relative(contentDir, page.sourcePath)) }
-      : page,
-  );
 }
 
 function buildDirPrefix(contentDir: string, rootDir: string): string {
@@ -1519,19 +1514,53 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
 
   const publicSearchIndexByEntry = new Map<string, ContentPage[]>();
 
+  // Until a request needs the whole index, a production server reads only the
+  // Markdown pages requested. The file list comes from disk, never from a URL.
+  type Source = DocsContentFile & { page?: ContentPage };
+  const filesByContentDir = new Map<string, Source[]>();
+
+  function createSourceReader(contentDir: string) {
+    const manifest = readLastModifiedManifest(contentDir);
+    const lastModified = (file: string) =>
+      resolveFarmDocsSourceLastModified(contentDir, file, manifest);
+    return (file: Source): ContentPage => {
+      if (file.page) return file.page;
+      const page = readDocsContentFile(file, lastModified);
+      // Search, llms and MCP must never expose the server's filesystem layout.
+      page.sourcePath = toPosixPath(path.relative(contentDir, file.path));
+      file.page = page;
+      return page;
+    };
+  }
+
   /** Every page, guarded ones included: only a request a guard covered may read one. */
   function getAllPages(ctx: ReturnType<typeof resolveContextFromPath>) {
     const key = ctx.locale ?? "__default__";
     const cached = searchIndexByEntry.get(key);
     if (cached) return cached;
+    const dir = ctx.contentDirAbs;
     const index = preloaded
       ? searchIndexFromMap(preloaded, ctx.dirPrefix, entry, ctx.locale, preloadedSitemapManifest)
-      : withContentRelativeSourcePaths(
-          loadDocsContent(ctx.contentDirAbs, entry),
-          ctx.contentDirAbs,
+      : (filesByContentDir.get(dir) ?? listDocsContentFiles(dir, entry)).map(
+          createSourceReader(dir),
         );
     searchIndexByEntry.set(key, index);
+    filesByContentDir.delete(dir);
     return index;
+  }
+
+  function findMarkdownPage(ctx: ReturnType<typeof resolveContextFromPath>, requestedPath: string) {
+    if (preloaded || !immutableContent || searchIndexByEntry.has(ctx.locale ?? "__default__")) {
+      return findDocsMarkdownPage(entry, getAllPages(ctx), requestedPath);
+    }
+    const dir = ctx.contentDirAbs;
+    let files = filesByContentDir.get(dir);
+    if (!files) {
+      files = listDocsContentFiles(dir, entry);
+      filesByContentDir.set(dir, files);
+    }
+    const file = findDocsMarkdownPage(entry, files, requestedPath);
+    return file ? createSourceReader(dir)(file) : null;
   }
 
   /**
@@ -1699,7 +1728,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     origin: string | undefined,
     requestPathname: string,
   ) {
-    const found = findDocsMarkdownPage(entry, getAllPages(ctx), requestedPath);
+    const found = findMarkdownPage(ctx, requestedPath);
     // A guarded page's Markdown answers only where its guard ran: at its own URL, or at a `.md`
     // URL the guard also covers. The API's `?format=markdown` and an uncovered `.md` do not.
     const page =
@@ -1985,17 +2014,19 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       });
     }
 
-    const sitemapResponse = createDocsSitemapResponse({
-      request: event.request,
-      apiRoute: discoveryApiRoute,
-      sitemap: config.sitemap,
-      entry,
-      siteTitle: llmsTitle,
-      baseUrl: llmsBaseUrl || url.origin,
-      pages: getSearchIndex(ctx),
-      manifest: preloadedSitemapManifest ?? readDocsSitemapManifest(rootDir, config.sitemap),
-    });
-    if (sitemapResponse) return sitemapResponse;
+    if (resolveDocsSitemapRequest(url, config.sitemap, { apiRoute: discoveryApiRoute })) {
+      const sitemapResponse = createDocsSitemapResponse({
+        request: event.request,
+        apiRoute: discoveryApiRoute,
+        sitemap: config.sitemap,
+        entry,
+        siteTitle: llmsTitle,
+        baseUrl: llmsBaseUrl || url.origin,
+        pages: getSearchIndex(ctx),
+        manifest: preloadedSitemapManifest ?? readDocsSitemapManifest(rootDir, config.sitemap),
+      });
+      if (sitemapResponse) return sitemapResponse;
+    }
 
     const robotsResponse = createDocsRobotsResponse({
       agentCard: Boolean(config.agent?.a2a),
@@ -2018,7 +2049,9 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
         origin: markdownMetadataBaseUrl || url.origin,
         locale: ctx.locale,
         apiRoute: discoveryApiRoute,
-        pages: getSearchIndex(ctx),
+        get pages() {
+          return getSearchIndex(ctx);
+        },
         operationPages: () =>
           getApiOperationSearchPages(ctx, markdownMetadataBaseUrl || url.origin),
         sitemap: config.sitemap,
@@ -2048,7 +2081,8 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
         locale: ctx.locale,
         lastModified: representation?.lastModified,
         access: representation?.access,
-        pages: getSearchIndex(ctx),
+        // Only a missing document needs the other pages for recovery suggestions.
+        pages: representation?.document ? undefined : getSearchIndex(ctx),
         sitemap: config.sitemap,
       });
     }
@@ -3312,8 +3346,8 @@ export function listFarmDocsPages(
   );
   const docsPath = normalizedPublicRoute(config.docsPath, `/${entry}`);
   // Agent-only pages have no HTML page to prerender.
-  return loadDocsContent(contentDir, entry)
-    .filter((page) => page.audience !== "agent")
+  return listDocsContentFiles(contentDir, entry)
+    .filter((file) => !resolveDocsPageAudience(matter(fs.readFileSync(file.path)).data.audience))
     .map((page) =>
       !page.slug ? docsPath : docsPath === "/" ? `/${page.slug}` : `${docsPath}/${page.slug}`,
     );

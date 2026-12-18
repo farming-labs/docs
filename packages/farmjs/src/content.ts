@@ -10,10 +10,6 @@ import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import {
-  normalizeDocsRelated,
-  normalizePageAgentFrontmatter,
-  normalizeDocsOkfTrustMetadataInput,
-  resolveDocsAudienceMdxContent,
   resolveDocsPageAudience,
   resolvePageSidebarFolderIndexBehavior,
   type OrderingItem,
@@ -22,6 +18,9 @@ import {
   type ResolvedDocsRelatedLink,
   type SidebarFolderIndexBehavior,
 } from "@farming-labs/docs";
+
+import { listDocsContentFiles, readDocsContentFile } from "./content-files.js";
+export { normalizeDocsFrontmatterLastmod } from "./content-files.js";
 
 export interface PageNode {
   type: "page";
@@ -149,107 +148,11 @@ export function resolveFarmDocsSourceLastModified(
   return fs.statSync(sourcePath).mtime.toISOString();
 }
 
-export function normalizeDocsFrontmatterLastmod(value: unknown): string | undefined {
-  if (typeof value === "string") return value;
-  if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
-  return undefined;
-}
-
 export function loadDocsContent(contentDir: string, entry: string = "docs"): ContentPage[] {
-  const pages: ContentPage[] = [];
   const absDir = path.resolve(contentDir);
-  const lastModifiedManifest = readFarmDocsLastModifiedManifest(absDir);
-
-  function scan(dir: string, slugParts: string[]) {
-    if (!fs.existsSync(dir)) return;
-
-    const entries = fs.readdirSync(dir).sort();
-    for (const name of entries) {
-      const full = path.join(dir, name);
-      const stat = fs.statSync(full);
-
-      if (stat.isDirectory()) {
-        scan(full, [...slugParts, name]);
-        continue;
-      }
-
-      if (name === "agent.md") continue;
-      if (!name.endsWith(".md") && !name.endsWith(".mdx")) continue;
-
-      const raw = fs.readFileSync(full, "utf-8");
-      const { data, content } = matter(raw);
-      const humanRawContent = resolveDocsAudienceMdxContent(content, "human");
-      const pageAgentRawContent = resolveDocsAudienceMdxContent(content, "agent");
-      const related = normalizeDocsRelated(data.related);
-
-      const baseName = name.replace(/\.(md|mdx)$/, "");
-      const isIndex = baseName === "index" || baseName === "page";
-
-      const slug = isIndex ? slugParts.join("/") : [...slugParts, baseName].join("/");
-      const url = slug ? `/${entry}/${slug}` : `/${entry}`;
-      const agentDoc = isIndex ? readAgentDoc(absDir, dir, lastModifiedManifest) : undefined;
-
-      const title =
-        (data.title as string) ??
-        baseName.replace(/-/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-
-      pages.push({
-        slug,
-        url,
-        title,
-        ...(resolveDocsPageAudience(data.audience) ? { audience: "agent" as const } : {}),
-        description: data.description as string | undefined,
-        ...(related.length > 0 ? { related } : {}),
-        agent: normalizePageAgentFrontmatter(data.agent),
-        okf: normalizeDocsOkfTrustMetadataInput(data.okf),
-        icon: data.icon as string | undefined,
-        sourcePath: full.replace(/\\/g, "/"),
-        lastmod: normalizeDocsFrontmatterLastmod(data.lastmod),
-        lastModified: resolveFarmDocsSourceLastModified(absDir, full, lastModifiedManifest),
-        locale: typeof data.locale === "string" ? data.locale : undefined,
-        framework: typeof data.framework === "string" ? data.framework : undefined,
-        version: typeof data.version === "string" ? data.version : undefined,
-        tags: Array.isArray(data.tags)
-          ? data.tags.filter((tag): tag is string => typeof tag === "string")
-          : undefined,
-        content: stripMarkdown(humanRawContent),
-        rawContent: humanRawContent,
-        ...(pageAgentRawContent !== humanRawContent
-          ? {
-              agentFallbackContent: stripMarkdown(pageAgentRawContent),
-              agentFallbackRawContent: pageAgentRawContent,
-            }
-          : {}),
-        ...agentDoc,
-      });
-    }
-  }
-
-  scan(absDir, []);
-  return pages;
-}
-
-function readAgentDoc(
-  contentDir: string,
-  dir: string,
-  lastModifiedManifest: FarmDocsLastModifiedManifest | null,
-) {
-  const agentPath = path.join(dir, "agent.md");
-  if (!fs.existsSync(agentPath)) return undefined;
-
-  const raw = fs.readFileSync(agentPath, "utf-8");
-  const { content } = matter(raw);
-  const agentRawContent = resolveDocsAudienceMdxContent(content, "agent");
-  const agentLastModified = resolveFarmDocsSourceLastModified(
-    contentDir,
-    agentPath,
-    lastModifiedManifest,
-  );
-  return {
-    agentContent: stripMarkdown(agentRawContent),
-    agentRawContent,
-    ...(agentLastModified ? { agentLastModified } : {}),
-  };
+  const manifest = readFarmDocsLastModifiedManifest(absDir);
+  const lastModified = (file: string) => resolveFarmDocsSourceLastModified(absDir, file, manifest);
+  return listDocsContentFiles(absDir, entry).map((file) => readDocsContentFile(file, lastModified));
 }
 
 export function loadDocsNavTree(
@@ -468,22 +371,4 @@ export function flattenNavTree(tree: NavTree): PageNode[] {
 
   walk(tree.children);
   return pages;
-}
-
-function stripMarkdown(content: string): string {
-  return content
-    .replace(/^(import|export)\s.*$/gm, "")
-    .replace(/<[^>]+\/>/g, "")
-    .replace(/<\/?[A-Z][^>]*>/g, "")
-    .replace(/<\/?[a-z][^>]*>/g, "")
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/(\*{1,3}|_{1,3})(.*?)\1/g, "$2")
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/^>\s+/gm, "")
-    .replace(/^[-*_]{3,}\s*$/gm, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }
