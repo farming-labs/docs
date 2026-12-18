@@ -5,9 +5,14 @@ export function farmDocsPath(config: { entry?: unknown; docsPath?: unknown }): s
   return `/${value.trim().replace(/^\/+|\/+$/g, "")}`;
 }
 
-export function farmDocsPageUrl(entry: string, slug: string): string {
+export function farmDocsLink(entry: string, slug: string): string {
   const prefix = entry ? `/${entry}` : "";
-  return slug ? `${prefix}/${slug.split("/").map(encodeURIComponent).join("/")}` : prefix || "/";
+  return slug ? `${prefix}/${slug}` : prefix || "/";
+}
+
+/** Escape only filesystem slugs. Configured links can already contain queries and fragments. */
+export function farmDocsPageUrl(entry: string, slug: string): string {
+  return farmDocsLink(entry, slug.split("/").map(encodeURIComponent).join("/"));
 }
 
 /** Match source filenames without interpreting a segment as a new path. */

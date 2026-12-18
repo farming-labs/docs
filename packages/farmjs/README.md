@@ -33,7 +33,8 @@ docs-only site for `/guide`. The docs API keeps its own route.
 
 Use the filename as written on disk. For example, `docs/café guide.md` has the
 public path `/docs/caf%C3%A9%20guide`. Page discovery, navigation, and Markdown
-links use the same encoded path.
+links use the same encoded path. A configured sidebar slug such as
+`storage#hosted` keeps its query string and fragment intact.
 
 Farm discovers `docs.config.ts` from the application root. The wrapper writes
 an adapter runtime descriptor into Farm's `docs` configuration. Farm uses that

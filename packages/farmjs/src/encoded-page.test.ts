@@ -51,3 +51,25 @@ it("keeps segments distinct in a bundled page map", async () => {
   expect(await handle(req("/docs/nested%2Fcaf%C3%A9"))).toBeNull();
   expect(await handle(req("/docs/nested/%FF"))).toBeNull();
 });
+
+it("preserves fragments, queries, and escaped paths in configured sidebar links", async () => {
+  write("storage.md", "# Storage");
+  const handle = createFarmDocsRuntimeHandler(
+    {
+      entry: "docs",
+      docsPath: "/manual",
+      navigation: {
+        sidebar: [
+          { label: "Hosted", slug: "storage#hosted-by-farmjs-infra" },
+          { label: "Café", slug: "caf%C3%A9?lang=fr#install" },
+        ],
+      },
+    },
+    options(rootDir),
+  );
+  const data = await (await handle(req("/manual/storage/__farm_docs_data.json")))?.json();
+  expect(data.data.flatPages.map((page: { url: string }) => page.url)).toEqual([
+    "/manual/storage#hosted-by-farmjs-infra",
+    "/manual/caf%C3%A9?lang=fr#install",
+  ]);
+});
