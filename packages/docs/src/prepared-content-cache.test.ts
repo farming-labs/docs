@@ -82,6 +82,32 @@ describe("prepared content", () => {
     expect(changed[0].content).toContain("New content");
     expect(buildDocsSearchDocuments([])).toEqual([]);
   });
+
+  it("reuses sections without serializing the page body and notices edits at the same URL", () => {
+    const page = {
+      url: "/docs/guide",
+      title: "Guide",
+      content: "# Guide\n\n## Read\n\nFirst body.",
+    };
+    const expected = buildDocsSearchDocuments([page]);
+    const stringify = vi.spyOn(JSON, "stringify");
+    let serialized: string[];
+    try {
+      const repeated = buildDocsSearchDocuments([{ ...page }]);
+      serialized = stringify.mock.results.map((result) => result.value);
+      expect(repeated).toEqual(expected);
+    } finally {
+      stringify.mockRestore();
+    }
+    expect(serialized.some((value) => value?.includes("First body."))).toBe(false);
+
+    const edited = { ...page, content: page.content.replace("First", "Other") };
+    const documents = buildDocsSearchDocuments([edited]);
+    expect(documents.map((doc) => doc.type)).toEqual(["page", "heading", "heading"]);
+    expect(documents.every((doc) => doc.content.includes("Other body."))).toBe(true);
+    expect(buildDocsSearchDocuments([page])).toEqual(expected);
+  });
+
   it("keys only the projected contract and scope, including agent source edits", () => {
     const extra: Record<string, unknown> = {};
     extra.self = extra;
