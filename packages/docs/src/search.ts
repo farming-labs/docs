@@ -1206,24 +1206,23 @@ function getPageAudienceSearchText(
 
 // Search warnings strip every page's markdown on each query. The text depends only
 // on these inputs, so an edited source or contract misses.
-const pageAudienceIndexContents = createPreparedContentCache<{ source: string; content: string }>(
-  4_096,
-  16_000_000,
-);
+const pageAudienceIndexContents = createPreparedContentCache<{
+  source: string;
+  content: string;
+  revision: symbol;
+}>(4_096, 16_000_000);
 
-function getPageAudienceIndexContent(
-  page: DocsSearchSourcePage,
-  audience: DocsContentAudience,
-): string {
+function getPageAudienceIndex(page: DocsSearchSourcePage, audience: DocsContentAudience) {
   const source = getPageAudienceSource(page, audience);
   const key = JSON.stringify([audience, page.url, renderPageAgentContractMarkdown(page.agent)]);
   const cached = pageAudienceIndexContents.get(key);
-  if (cached && cached.source === source) return cached.content;
+  if (cached && cached.source === source) return cached;
   const content = normalizeWhitespace(
     [getPageAudienceSearchText(page, audience), getPageAgentContractSearchText(page)].join(" "),
   );
-  pageAudienceIndexContents.set(key, { source, content }, source.length + content.length);
-  return content;
+  const indexed = { source, content, revision: Symbol() };
+  pageAudienceIndexContents.set(key, indexed, source.length + content.length);
+  return indexed;
 }
 
 function sortRetrievalSourceValues(values: readonly string[]): string[] | undefined {
@@ -2229,6 +2228,7 @@ function hasOppositeAudienceEvidence(options: {
 function pageToSearchDocument(
   rawPage: DocsSearchSourcePage,
   audience: DocsContentAudience = "human",
+  indexedContent?: string,
 ): DocsSearchDocument {
   const page = localizeDocsSearchPage(rawPage, rawPage.locale);
   const scope = resolveDocsSearchPageScope(page);
@@ -2236,7 +2236,7 @@ function pageToSearchDocument(
     id: makeDocumentId(page.url, "page"),
     url: page.url,
     title: page.title,
-    content: getPageAudienceIndexContent(page, audience),
+    content: indexedContent ?? getPageAudienceIndex(page, audience).content,
     description: page.description,
     type: "page",
     locale: page.locale,
@@ -2399,10 +2399,10 @@ function splitPageIntoSections(
   });
 }
 
-// The page text already lives in pageAudienceIndexContents. Keeping a second copy here
-// evicts sections from large sites, forcing the next query to parse them again.
+// Only the page index retains and compares the exact source. An edit or eviction
+// gives it a new revision, invalidating sections without retaining another source.
 const preparedSearchSections = createPreparedContentCache<{
-  source: string;
+  revision: symbol;
   sections: DocsSearchDocument[];
 }>();
 
@@ -2414,6 +2414,29 @@ function copySearchDocuments(documents: DocsSearchDocument[]): DocsSearchDocumen
   }));
 }
 
+function prepareSections(text: string, documents: DocsSearchDocument[]) {
+  const sections = copySearchDocuments(documents);
+  // Nested sections overlap. Slice the indexed page once on admission so warm
+  // searches can reuse the same strings as keys in the normalized field cache.
+  let cursor = 0;
+  let extra = 0;
+  for (const section of sections) {
+    const start = text.indexOf(section.content, cursor);
+    if (start === -1) {
+      extra += section.content.length;
+      cursor = text.length;
+    } else {
+      section.content = text.slice(start, start + section.content.length);
+      cursor = start;
+    }
+  }
+  // Charge the shared page once, plus unmatched text and each section's metadata.
+  const metadata = JSON.stringify(sections, (key, value) =>
+    key === "content" ? undefined : value,
+  );
+  return { sections, size: text.length + extra + metadata.length };
+}
+
 export function buildDocsSearchDocuments(
   pages: DocsSearchSourcePage[],
   chunking: DocsSearchChunkingConfig = {},
@@ -2423,10 +2446,9 @@ export function buildDocsSearchDocuments(
 
   const prepared = filterDocsPagesByAudience(pages, audience).map((rawPage) => {
     const page = localizeDocsSearchPage(rawPage, rawPage.locale);
-    const base = pageToSearchDocument(page, audience);
+    const { content, revision } = getPageAudienceIndex(page, audience);
+    const base = pageToSearchDocument(page, audience, content);
     if (strategy === "page") return { base };
-    // Compare the exact source separately so a hit never serializes the entire file.
-    const source = getPageAudienceSource(page, audience);
     const key = JSON.stringify([
       audience,
       page.title,
@@ -2437,23 +2459,20 @@ export function buildDocsSearchDocuments(
       resolveDocsSearchPageScope(page),
     ]);
     const cached = preparedSearchSections.get(key);
-    return { base, page, key, source, cached };
+    return { base, page, key, revision, cached };
   });
 
   // Read the entire working set before admitting misses. Otherwise a corpus
   // larger than the cache evicts each upcoming hit during a sequential scan.
-  return prepared.flatMap(({ base, page, key, source, cached }) => {
+  return prepared.flatMap(({ base, page, key, revision, cached }) => {
     if (!page) return [base];
     let sections: DocsSearchDocument[];
-    if (cached && cached.source === source) {
+    if (cached && cached.revision === revision) {
       sections = copySearchDocuments(cached.sections);
     } else {
       sections = splitPageIntoSections(page, audience);
-      preparedSearchSections.set(
-        key,
-        { source, sections: copySearchDocuments(sections) },
-        source.length + JSON.stringify(sections).length,
-      );
+      const prepared = prepareSections(base.content, sections);
+      preparedSearchSections.set(key, { revision, sections: prepared.sections }, prepared.size);
     }
     return base.content || sections.length === 0 ? [base, ...sections] : sections;
   });

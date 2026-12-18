@@ -143,3 +143,7 @@ Search and section-addressed Markdown use the same heading outline as the standa
 `parseMarkdownSections(source, { format: "mdx" })` export to index content outside a docs application. Docs also uses its component spans for static
 audience wrappers and reuses tag discovery when projecting both audiences from the same source.
 The `docs review` command can index these wrappers in files with YAML or TOML frontmatter. Findings point to lines in the authored file.
+
+The built-in search keeps parsed sections in a bounded, in-memory cache. Returning to
+a version or audience can reuse its sections. An edit invalidates those sections even
+when the new source has the same length.

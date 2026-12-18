@@ -27,6 +27,10 @@ export default withDocs(
 );
 ```
 
+Keep `entry: "docs"` and set `docsPath: "/manual"` in `docs.config.ts` to publish
+`docs/guide.md` at `/manual/guide`. Use `docsPath: "/"` or `docsPath: ""` on a
+docs-only site for `/guide`. The docs API keeps its own route.
+
 Farm discovers `docs.config.ts` from the application root. The wrapper writes
 an adapter runtime descriptor into Farm's `docs` configuration. Farm uses that
 versioned contract to load page rendering, server behavior, and MDX integration
@@ -144,11 +148,19 @@ cannot negotiate `Accept: text/markdown`, so agents
 use the `.md` URL the page links to. Markdown, search, `llms.txt`, and MCP keep
 rendering on request.
 
+For a matched OpenAPI operation, the server builds Markdown from the OpenAPI
+document without loading ordinary pages. A missing operation can still use the
+docs index to suggest related pages.
+
 On a server with immutable files, the first Markdown request lists the source
 paths and reads the matching page and its optional `agent.md`. Search, the
 sitemap, and suggestions for a missing page need the full index. The server
 reuses pages it already read when it builds that index. A new server picks up
 the files from the next build.
+
+A sibling `guide/agent.md` supplies the body of `/docs/guide.md`. To publish a
+separate reader page at `/docs/guide/agent`, use `guide/agent/page.md` or
+`guide/agent.mdx`.
 
 ## Static 404 page on Vercel
 
@@ -307,6 +319,10 @@ const docs = createDocsServer({
 
 const response = await docs.handle(request);
 ```
+
+When you reuse a filesystem handler in development, leave `immutableContent` off.
+The next request picks up edits in Markdown, search, and `llms-full.txt`.
+Set `immutableContent: true` only for runtime handlers that serve a fixed build.
 
 `handle()` returns `null` for non-docs requests so it can run in Farm's request
 pipeline without taking over application routes. The server also exposes

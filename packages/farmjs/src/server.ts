@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import matter from "gray-matter";
 import type { ComponentType, ReactElement } from "react";
 import {
+  acceptsDocsMarkdown,
   applySidebarFolderIndexBehavior,
   buildDocsAskAIContext,
   buildDocsSearchFacets,
@@ -132,6 +133,7 @@ import {
   readDocsContentFile,
   type DocsContentFile,
 } from "./content-files.js";
+import { farmDocsPageUrl, farmDocsPath } from "./page-path.js";
 import farmDocsBrowserCss from "./browser-css.generated.js";
 import { FARM_DOCS_UNIVERSAL_CSS } from "./universal-css.js";
 import { hasUnserializableValues } from "./config-values.js";
@@ -593,7 +595,7 @@ function navigationItemUrl(item: FarmDocsNavigationItem, entry: string): string 
   if (item.href?.trim()) return item.href.trim();
   if (typeof item.slug !== "string") return undefined;
   const slug = item.slug.replace(/^\/+|\/+$/g, "");
-  return slug ? `/${entry}/${slug}` : `/${entry}`;
+  return farmDocsPageUrl(entry, slug);
 }
 
 function navTreeFromNavigation(config: Record<string, any>, entry: string): NavTree | null {
@@ -770,7 +772,7 @@ function navTreeFromMap(
     const { data } = matter(contentMap[key]);
     const pageParts = isIndex ? segments : [...segments, base];
     const slug = pageParts.join("/");
-    const url = slug ? `/${entry}/${slug}` : `/${entry}`;
+    const url = farmDocsPageUrl(entry, slug);
     const fallbackTitle =
       pageParts.length > 0
         ? pageParts[pageParts.length - 1]
@@ -974,7 +976,7 @@ function searchIndexFromMap(
     const pageAgentRawContent = resolveDocsAudienceMdxContent(content, "agent");
     const related = normalizeDocsRelated(data.related);
     const slug = isIdx ? segments.join("/") : [...segments, base].join("/");
-    const url = slug ? `/${entry}/${slug}` : `/${entry}`;
+    const url = farmDocsPageUrl(entry, slug);
     const manifestLastmod =
       (locale
         ? resolveDocsSitemapPageLastmod(
@@ -1055,6 +1057,7 @@ function findPageInMap(contentMap: ContentFileMap, dirPrefix: string, slug: stri
       ];
 
   for (const key of candidates) {
+    if (key.endsWith("/agent.md")) continue;
     const raw = contentMap[key];
     if (raw) {
       return {
@@ -1172,7 +1175,6 @@ function resolveFarmDocsRuntimeRoutes(
   config: Record<string, any>,
   mcpRoute: string,
 ): FarmDocsRuntimeRoutes {
-  const entry = config.entry ?? "docs";
   const configuredApiRoute =
     typeof config.cloud?.apiRoute === "string" && config.cloud.apiRoute.trim()
       ? config.cloud.apiRoute
@@ -1184,7 +1186,7 @@ function resolveFarmDocsRuntimeRoutes(
       ? config.apiReference.path
       : "api-reference";
   return {
-    docsPath: `/${String(entry).replace(/^\/+|\/+$/g, "")}`,
+    docsPath: farmDocsPath(config),
     apiPath: `/${String(configuredApiRoute ?? "api/docs").replace(/^\/+|\/+$/g, "")}`,
     // Unconfigured, the path belongs to the app, as with the other framework integrations.
     apiReferencePath: resolveApiReferenceConfig(config.apiReference).enabled
@@ -1199,11 +1201,11 @@ function resolveFarmDocsRuntimeRoutes(
 }
 
 export function createDocsServer(config: Record<string, any>): DocsServer {
-  const entry = config.entry ?? "docs";
+  const entry = farmDocsPath(config).slice(1);
   const analytics = config.analytics;
   const observability = config.observability;
   const ordering = config.ordering;
-  const contentDirBase = config.contentDir ?? entry;
+  const contentDirBase = config.contentDir ?? config.entry ?? "docs";
   const rootDir = path.resolve((config.rootDir as string | undefined) ?? process.cwd());
   // Production builds snapshot the configured skills and root agent documents into these
   // (agent-skills.ts), because a deployed function does not contain the project's files.
@@ -1224,6 +1226,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
   // Set by the Farm production handler: content is fixed for the process, so
   // the navigation scan (every file's frontmatter) and the manifest are read once.
   const immutableContent = config._immutableContent === true;
+  const shareIndexes = immutableContent || !!preloaded;
   // The host's path guards (Farm's `isPathGuarded`). A guard decides who reads a page at its
   // own URL; every surface below that answers without running it leaves the page out.
   const isPathGuarded =
@@ -1285,12 +1288,15 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
   }
 
   function resolveContextFromPath(pathname: string, locale?: string) {
-    const match = resolveDocsPath(normalizePathname(pathname), entry);
+    const match = entry
+      ? resolveDocsPath(normalizePathname(pathname), entry)
+      : { slug: normalizePathname(pathname).replace(/^\/+/, ""), entryPath: "" };
     const contentDirRel = resolveContentDirRel(locale);
     return {
       ...match,
       locale,
       contentDirRel,
+      requestPages: undefined as ContentPage[] | undefined,
       contentDirAbs: path.isAbsolute(contentDirRel)
         ? contentDirRel
         : path.resolve(rootDir, contentDirRel),
@@ -1354,7 +1360,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
 
     const slug = ctx.slug;
     const isIndex = slug === "";
-    const currentUrl = isIndex ? `/${entry}` : `/${entry}/${slug}`;
+    const currentUrl = farmDocsPageUrl(entry, slug);
 
     let raw: string;
     let relPath: string;
@@ -1398,6 +1404,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
         ];
 
         for (const candidate of candidates) {
+          if (path.basename(candidate) === "agent.md") continue;
           if (fs.existsSync(candidate)) {
             filePath = candidate;
             relPath = path.relative(ctx.contentDirAbs, candidate);
@@ -1536,7 +1543,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
   /** Every page, guarded ones included: only a request a guard covered may read one. */
   function getAllPages(ctx: ReturnType<typeof resolveContextFromPath>) {
     const key = ctx.locale ?? "__default__";
-    const cached = searchIndexByEntry.get(key);
+    const cached = shareIndexes ? searchIndexByEntry.get(key) : ctx.requestPages;
     if (cached) return cached;
     const dir = ctx.contentDirAbs;
     const index = preloaded
@@ -1544,14 +1551,15 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       : (filesByContentDir.get(dir) ?? listDocsContentFiles(dir, entry)).map(
           createSourceReader(dir),
         );
-    searchIndexByEntry.set(key, index);
+    if (shareIndexes) searchIndexByEntry.set(key, index);
+    else ctx.requestPages = index;
     filesByContentDir.delete(dir);
     return index;
   }
 
   function findMarkdownPage(ctx: ReturnType<typeof resolveContextFromPath>, requestedPath: string) {
     if (preloaded || !immutableContent || searchIndexByEntry.has(ctx.locale ?? "__default__")) {
-      return findDocsMarkdownPage(entry, getAllPages(ctx), requestedPath);
+      return findDocsMarkdownPage(entry || "/", getAllPages(ctx), requestedPath);
     }
     const dir = ctx.contentDirAbs;
     let files = filesByContentDir.get(dir);
@@ -1559,7 +1567,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       files = listDocsContentFiles(dir, entry);
       filesByContentDir.set(dir, files);
     }
-    const file = findDocsMarkdownPage(entry, files, requestedPath);
+    const file = findDocsMarkdownPage(entry || "/", files, requestedPath);
     return file ? createSourceReader(dir)(file) : null;
   }
 
@@ -1573,7 +1581,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     const cached = publicSearchIndexByEntry.get(key);
     if (cached) return cached;
     const index = getAllPages(ctx).filter((page) => !isPathGuarded(page.url));
-    publicSearchIndexByEntry.set(key, index);
+    if (shareIndexes) publicSearchIndexByEntry.set(key, index);
     return index;
   }
 
@@ -1605,7 +1613,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       baseUrl,
       locale: ctx.locale,
     });
-    apiOperationPagesByLocale.set(key, next);
+    if (shareIndexes) apiOperationPagesByLocale.set(key, next);
     return next;
   }
 
@@ -1712,7 +1720,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       openapi: withDocsOpenApiOperationCounts(openapiDiscovery, operationPages),
       apiCatalog: apiCatalogEnabled,
     } as any);
-    llmsCache.set(ctx.locale, { apiRoute, baseUrl, content: next });
+    if (shareIndexes) llmsCache.set(ctx.locale, { apiRoute, baseUrl, content: next });
     return next;
   }
 
@@ -2060,7 +2068,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     );
     if (operationMarkdownResponse) return operationMarkdownResponse;
 
-    const markdownRequest = resolveDocsMarkdownRequest(entry, url, event.request, {
+    const markdownRequest = resolveDocsMarkdownRequest(entry || "/", url, event.request, {
       apiRoute: discoveryApiRoute,
     });
     if (markdownRequest) {
@@ -2075,7 +2083,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
         request: event.request,
         apiRoute: discoveryApiRoute,
         document: representation?.document ?? null,
-        entry,
+        entry: entry || "/",
         requestedPath: markdownRequest.requestedPath,
         origin: markdownOrigin,
         locale: ctx.locale,
@@ -2928,6 +2936,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     const pathname = url.pathname === "/" ? "/" : url.pathname.replace(/\/+$/, "");
     const { docsPath, apiPath, apiReferencePath, mcpRoutes } = farmDocsRoutes;
     const isDocsRequest =
+      (docsPath === "/" && (pathname.endsWith(".md") || acceptsDocsMarkdown(request))) ||
       pathname === docsPath ||
       pathname === `${docsPath}.md` ||
       pathname.startsWith(`${docsPath}/`) ||
@@ -3089,19 +3098,27 @@ function splitClientDocsConfig(config: DocsConfig & Record<string | symbol, any>
   return { clientConfig, configModule, configFromModule };
 }
 
-function normalizedPublicRoute(value: unknown, fallback: string): string {
-  const normalized = typeof value === "string" && value.trim() ? value.trim() : fallback;
-  if (normalized === "/") return "/";
-  return `/${normalized.replace(/^\/+|\/+$/g, "")}`;
-}
-
 function isDocsPageRequest(config: Record<string, any>, request: Request): boolean {
   const method = request.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") return false;
 
   const url = new URL(request.url);
   const pathname = url.pathname === "/" ? "/" : url.pathname.replace(/\/+$/, "");
-  const docsPath = normalizedPublicRoute(config.docsPath, `/${config.entry ?? "docs"}`);
+  const docsPath = farmDocsPath(config);
+  if (docsPath === "/") {
+    const { apiPath, mcpRoutes, apiReferencePath } = resolveFarmDocsRuntimeRoutes(
+      config,
+      resolveDocsMcpConfig(config.mcp).route,
+    );
+    if (
+      FARM_DOCS_PUBLIC_PATHS.has(pathname) ||
+      mcpRoutes.has(pathname) ||
+      [apiPath, apiReferencePath, ...FARM_DOCS_DISCOVERY_PREFIXES].some(
+        (prefix) => prefix && (pathname === prefix || pathname.startsWith(`${prefix}/`)),
+      )
+    )
+      return false;
+  }
   const isPagePath =
     docsPath === "/"
       ? !pathname.endsWith(".md")
@@ -3344,7 +3361,7 @@ export function listFarmDocsPages(
     rootDir,
     defaultLocale ? path.join(contentDirBase, defaultLocale) : contentDirBase,
   );
-  const docsPath = normalizedPublicRoute(config.docsPath, `/${entry}`);
+  const docsPath = farmDocsPath(config);
   // Agent-only pages have no HTML page to prerender.
   return listDocsContentFiles(contentDir, entry)
     .filter((file) => !resolveDocsPageAudience(matter(fs.readFileSync(file.path)).data.audience))
@@ -3655,7 +3672,7 @@ export function createFarmDocsMultiRuntimeHandler(
   const apiRoute = configs[0]?.cloud?.apiRoute;
   return createDocsRootHandler(
     configs.map(({ roots: _roots, ...config }, index) => ({
-      entry: config.entry ?? "docs",
+      entry: farmDocsPath(config),
       handle: createFarmDocsSingleRuntimeHandler(config, {
         ...options,
         // The first root owns MCP, so it alone is listed in the AI catalog.
