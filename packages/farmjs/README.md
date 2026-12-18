@@ -299,6 +299,10 @@ const docs = createDocsServer({
 const response = await docs.handle(request);
 ```
 
+When you reuse a filesystem handler in development, leave `immutableContent` off.
+The next request picks up edits in Markdown, search, and `llms-full.txt`.
+Set `immutableContent: true` only for runtime handlers that serve a fixed build.
+
 `handle()` returns `null` for non-docs requests so it can run in Farm's request
 pipeline without taking over application routes. The server also exposes
 `load`, `GET`, `POST`, and `MCP` for custom routing.

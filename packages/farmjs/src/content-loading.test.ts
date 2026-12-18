@@ -32,6 +32,28 @@ beforeEach(() => {
   write("private.md", "---\naudience: agent\n---\n# Runbook");
 });
 
+it("refreshes every representation after same-size edits and removals in a reused editable handler", async () => {
+  const handle = createFarmDocsRuntimeHandler(
+    { ...config, llmsTxt: true },
+    { rootDir, immutableContent: false },
+  );
+  const body = async (pathname: string) => (await handle(request(pathname)))?.text();
+  for (const [term, absent] of [
+    ["firstquartz", "otherquartz"],
+    ["otherquartz", "firstquartz"],
+  ]) {
+    write("fresh.md", `# Fresh\n\n${term}`);
+    expect(await body("/docs/fresh.md")).toContain(term);
+    expect(await body("/api/docs?query=" + term)).toContain("/docs/fresh");
+    expect(await body("/api/docs?query=" + absent)).not.toContain("/docs/fresh");
+    expect(await body("/llms-full.txt")).toContain(term);
+  }
+  fs.unlinkSync(path.join(rootDir, "docs", "fresh.md"));
+  expect(await handle(request("/docs/fresh.md"))).toBeNull();
+  expect(await body("/api/docs?query=otherquartz")).not.toContain("/docs/fresh");
+  expect(await body("/llms-full.txt")).not.toContain("otherquartz");
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   fs.rmSync(rootDir, { recursive: true, force: true });

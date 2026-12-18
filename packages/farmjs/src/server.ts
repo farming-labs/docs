@@ -1224,6 +1224,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
   // Set by the Farm production handler: content is fixed for the process, so
   // the navigation scan (every file's frontmatter) and the manifest are read once.
   const immutableContent = config._immutableContent === true;
+  const shareIndexes = immutableContent || !!preloaded;
   // The host's path guards (Farm's `isPathGuarded`). A guard decides who reads a page at its
   // own URL; every surface below that answers without running it leaves the page out.
   const isPathGuarded =
@@ -1291,6 +1292,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       ...match,
       locale,
       contentDirRel,
+      requestPages: undefined as ContentPage[] | undefined,
       contentDirAbs: path.isAbsolute(contentDirRel)
         ? contentDirRel
         : path.resolve(rootDir, contentDirRel),
@@ -1536,7 +1538,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
   /** Every page, guarded ones included: only a request a guard covered may read one. */
   function getAllPages(ctx: ReturnType<typeof resolveContextFromPath>) {
     const key = ctx.locale ?? "__default__";
-    const cached = searchIndexByEntry.get(key);
+    const cached = shareIndexes ? searchIndexByEntry.get(key) : ctx.requestPages;
     if (cached) return cached;
     const dir = ctx.contentDirAbs;
     const index = preloaded
@@ -1544,7 +1546,8 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       : (filesByContentDir.get(dir) ?? listDocsContentFiles(dir, entry)).map(
           createSourceReader(dir),
         );
-    searchIndexByEntry.set(key, index);
+    if (shareIndexes) searchIndexByEntry.set(key, index);
+    else ctx.requestPages = index;
     filesByContentDir.delete(dir);
     return index;
   }
@@ -1573,7 +1576,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     const cached = publicSearchIndexByEntry.get(key);
     if (cached) return cached;
     const index = getAllPages(ctx).filter((page) => !isPathGuarded(page.url));
-    publicSearchIndexByEntry.set(key, index);
+    if (shareIndexes) publicSearchIndexByEntry.set(key, index);
     return index;
   }
 
@@ -1605,7 +1608,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       baseUrl,
       locale: ctx.locale,
     });
-    apiOperationPagesByLocale.set(key, next);
+    if (shareIndexes) apiOperationPagesByLocale.set(key, next);
     return next;
   }
 
@@ -1712,7 +1715,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       openapi: withDocsOpenApiOperationCounts(openapiDiscovery, operationPages),
       apiCatalog: apiCatalogEnabled,
     } as any);
-    llmsCache.set(ctx.locale, { apiRoute, baseUrl, content: next });
+    if (shareIndexes) llmsCache.set(ctx.locale, { apiRoute, baseUrl, content: next });
     return next;
   }
 
