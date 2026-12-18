@@ -29,6 +29,20 @@ afterEach(async () => {
 });
 
 describe("compileFarmDocsEdgeManifest", () => {
+  it.each(["/learn", "/"])("compiles page URLs and search for %s", async (docsPath) => {
+    const { root, contentDir } = await createFixture();
+    const manifest = await compileFarmDocsEdgeManifest(
+      { entry: "docs", contentDir, docsPath, mcp: false, telemetry: false, ai: { enabled: false } },
+      { rootDir: root, clientEntry: "/client.js", stylesheets: [] },
+    );
+    const page = docsPath === "/" ? "/guide" : "/learn/guide";
+    expect(manifest.routes[page]?.body).toContain("Build at the edge.");
+    expect(manifest.routes[page + ".md"]?.body).toContain("# Guide");
+    expect(manifest.api.search.pages.map((p) => p.url)).toContain(page);
+    expect(manifest.routes[page + "/__farm_docs_data.json"]?.body).toBe(
+      manifest.navigation[page]?.body,
+    );
+  });
   it("precompiles pages, navigation, CSS, and custom API routes without build paths", async () => {
     const { root, contentDir } = await createFixture();
     const manifest = await compileFarmDocsEdgeManifest(
