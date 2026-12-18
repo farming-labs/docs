@@ -82,6 +82,7 @@ export function createFarmDocsNavigator(input: {
   onData(data: FarmDocsPageData, scrollTarget: URL | null): void;
 }): FarmDocsNavigator {
   let currentData = input.data;
+  let renderedSearch = new URL(input.environment.getHref()).search;
   let request: { id: number; controller: AbortController } | null = null;
   let requestSequence = 0;
   let disposed = false;
@@ -105,7 +106,7 @@ export function createFarmDocsNavigator(input: {
     }
 
     const renderedUrl = new URL(currentData.url, currentUrl.origin);
-    if (url.pathname === renderedUrl.pathname && url.search === renderedUrl.search) {
+    if (url.pathname === renderedUrl.pathname && url.search === renderedSearch) {
       cancelPending();
       if (options.history !== "none") input.environment.updateHistory(options.history, url);
       if (options.scroll) input.environment.scheduleScroll(url);
@@ -124,13 +125,16 @@ export function createFarmDocsNavigator(input: {
       // A prerendered page has its data in a file beside it; fetching that skips the page's
       // HTML. A server that does not answer it, or a page whose guard does not cover it, falls
       // back to asking the page's own URL for its data.
-      const dataUrl = new URL(getFarmDocsPageDataPath(url.pathname), url);
-      let response = await input.environment.fetch(dataUrl.href, {
-        cache: "no-cache",
-        headers: { Accept: "application/json" },
-        signal: nextRequest.controller.signal,
-      });
-      if (!response.ok) {
+      // Prerendered files contain only the default locale, even with a query string.
+      const localized = url.searchParams.has("lang") || url.searchParams.has("locale");
+      let response = localized
+        ? undefined
+        : await input.environment.fetch(new URL(getFarmDocsPageDataPath(url.pathname), url).href, {
+            cache: "no-cache",
+            headers: { Accept: "application/json" },
+            signal: nextRequest.controller.signal,
+          });
+      if (!response?.ok) {
         response = await input.environment.fetch(url.href, {
           cache: "no-store",
           headers: {
@@ -154,6 +158,7 @@ export function createFarmDocsNavigator(input: {
 
       if (options.history !== "none") input.environment.updateHistory(options.history, url);
       currentData = payload.data;
+      renderedSearch = url.search;
       input.onData(payload.data, options.scroll ? url : null);
     } catch (error) {
       if (disposed || request?.id !== nextRequest.id || isAbortError(error)) return;
