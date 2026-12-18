@@ -1928,8 +1928,7 @@ export function resolveDocsMarkdownCanonicalUrl({
   requestedPath,
   locale,
 }: DocsMarkdownCanonicalUrlOptions): string {
-  const normalizedEntry = normalizeDocsPathSegment(entry) || "docs";
-  const pathname = normalizeRequestedMarkdownPath(normalizedEntry, requestedPath);
+  const pathname = normalizeRequestedMarkdownPath(entry, requestedPath);
   const canonicalUrl = new URL(pathname, origin);
   if (locale) canonicalUrl.searchParams.set("lang", locale);
   return canonicalUrl.toString();
@@ -2684,13 +2683,13 @@ export function resolveDocsMarkdownRequest(
     };
   }
 
-  const normalizedEntry = `/${normalizeDocsPathSegment(entry) || "docs"}`;
+  const normalizedEntry = entry === "/" ? "/" : `/${normalizeDocsPathSegment(entry) || "docs"}`;
 
   if (pathname === `${normalizedEntry}.md`) {
     return { requestedPath: "" };
   }
 
-  const slugPrefix = `${normalizedEntry}/`;
+  const slugPrefix = normalizedEntry === "/" ? "/" : `${normalizedEntry}/`;
   if (pathname.startsWith(slugPrefix) && pathname.endsWith(".md")) {
     return {
       requestedPath: pathname.slice(slugPrefix.length, -3),
@@ -4770,7 +4769,7 @@ export function acceptsDocsMarkdown(request: Request): boolean {
 }
 
 function normalizeRequestedMarkdownPath(entry: string, requestedPath: string): string {
-  const normalizedEntry = `/${normalizeDocsPathSegment(entry) || "docs"}`;
+  const normalizedEntry = entry === "/" ? "/" : `/${normalizeDocsPathSegment(entry) || "docs"}`;
   const trimmed = requestedPath.trim().replace(/\.md$/i, "");
   if (!trimmed) return normalizedEntry;
 

@@ -19,6 +19,7 @@ import {
   type SidebarFolderIndexBehavior,
 } from "@farming-labs/docs";
 
+import { farmDocsPageUrl } from "./page-path.js";
 import { listDocsContentFiles, readDocsContentFile } from "./content-files.js";
 export { normalizeDocsFrontmatterLastmod } from "./content-files.js";
 
@@ -222,7 +223,7 @@ function buildNavNode(
       name:
         (data.title as string) ??
         baseName.replace(/-/g, " ").replace(/\b\w/g, (char) => char.toUpperCase()),
-      url: `/${entry}/${slug}`,
+      url: farmDocsPageUrl(entry, slug),
       icon: data.icon as string | undefined,
     };
   }
@@ -232,7 +233,7 @@ function buildNavNode(
   const indexPath = findIndex(full);
   const data = indexPath ? readFrontmatter(indexPath) : {};
   const slug = [...slugParts, name];
-  const url = `/${entry}/${slug.join("/")}`;
+  const url = farmDocsPageUrl(entry, slug.join("/"));
   const displayName =
     (data.title as string) ??
     name.replace(/-/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
