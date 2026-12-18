@@ -3447,10 +3447,11 @@ function createFarmDocsSingleRuntimeHandler(
     );
   }
 
-  async function renderPage(pathname: string) {
+  const pageI18n = resolveDocsI18n(runtimeConfig.i18n);
+  async function renderPage(pathname: string, locale?: string) {
     let data: FarmDocsPageData;
     try {
-      data = toFarmDocsPageData(await docsServer.load({ pathname }));
+      data = toFarmDocsPageData(await docsServer.load({ pathname, locale }));
     } catch (error) {
       // Unknown paths are never cached, so arbitrary URLs cannot fill the cache.
       if (isNotFoundError(error)) {
@@ -3495,23 +3496,26 @@ function createFarmDocsSingleRuntimeHandler(
     };
   }
 
-  async function renderNavigationBody(pathname: string) {
-    return JSON.stringify({ data: toFarmDocsPageData(await docsServer.load({ pathname })) });
+  async function renderNavigationBody(pathname: string, locale?: string) {
+    return JSON.stringify({
+      data: toFarmDocsPageData(await docsServer.load({ pathname, locale })),
+    });
   }
 
   async function respondWithNavigationData(
     pathname: string,
+    locale: string | undefined,
     method: string,
     headers: Record<string, string>,
   ): Promise<Response> {
     try {
       const body = cachedResponse
         ? await cachedResponse(
-            `navigation\0${pathname}`,
-            () => renderNavigationBody(pathname),
+            `navigation\0${locale ?? ""}\0${pathname}`,
+            () => renderNavigationBody(pathname, locale),
             (value) => value.length,
           )
-        : await renderNavigationBody(pathname);
+        : await renderNavigationBody(pathname, locale);
       return new Response(method.toUpperCase() === "HEAD" ? null : body, {
         headers: { "Content-Type": "application/json", ...headers },
       });
@@ -3561,6 +3565,7 @@ function createFarmDocsSingleRuntimeHandler(
       );
     }
 
+    const locale = resolveDocsLocale(url.searchParams, pageI18n) ?? pageI18n?.defaultLocale;
     const dataPagePath = getFarmDocsPagePathFromDataPath(url.pathname);
     if (dataPagePath !== null) {
       const pageUrl = new URL(url);
@@ -3570,7 +3575,7 @@ function createFarmDocsSingleRuntimeHandler(
         if (options.isPathGuarded?.(dataPagePath) && !options.isPathGuarded(url.pathname)) {
           return Response.json({ error: "Documentation page not found." }, { status: 404 });
         }
-        return respondWithNavigationData(dataPagePath, request.method, {
+        return respondWithNavigationData(dataPagePath, locale, request.method, {
           "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
         });
       }
@@ -3581,7 +3586,7 @@ function createFarmDocsSingleRuntimeHandler(
       request.headers.get(FARM_DOCS_NAVIGATION_HEADER) === "1" &&
       isDocsPageRequest(runtimeConfig, request)
     ) {
-      return respondWithNavigationData(url.pathname, "GET", {
+      return respondWithNavigationData(url.pathname, locale, "GET", {
         "Cache-Control": "no-store",
         Vary: FARM_DOCS_NAVIGATION_HEADER,
       });
@@ -3593,15 +3598,15 @@ function createFarmDocsSingleRuntimeHandler(
 
     const page = cachedResponse
       ? await cachedResponse(
-          `page\0${url.pathname}`,
-          () => renderPage(url.pathname),
+          `page\0${locale ?? ""}\0${url.pathname}`,
+          () => renderPage(url.pathname, locale),
           (value) =>
             value?.htmlParts
               ? value.htmlParts.reduce((size, part) => size + part.length, 0) +
                 (value.fontPreloadHeader?.length ?? 0)
               : 0,
         )
-      : await renderPage(url.pathname);
+      : await renderPage(url.pathname, locale);
     if (!page) return null;
     if (page.agentOnly) {
       // Agent-only pages have no HTML page; agents read them at `{page}.md`.

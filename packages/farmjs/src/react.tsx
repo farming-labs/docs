@@ -143,6 +143,7 @@ function FarmDocsClient({ config, data }: { config: DocsConfig; data: FarmDocsPa
 
   useLayoutEffect(() => {
     document.title = runtimeData.documentTitle;
+    if (runtimeData.locale) document.documentElement.lang = runtimeData.locale;
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     const nextDescription = runtimeData.description ?? config.metadata?.description;
     if (description && nextDescription) {

@@ -116,6 +116,13 @@ export default withDocs(defineConfig({}), { buildCache: false });
 
 The lower-level `docsMdx({ buildCache: false })` option has the same behavior.
 
+## Language selection
+
+With `i18n` configured, `/docs/guide?lang=fr` selects French for the HTML and
+navigation data. Client navigation requests the page URL directly for an explicit
+language, since a prerendered data file only contains the default locale. Serve
+localized URLs through the runtime when using static assets.
+
 ## Prerendered pages
 
 Set `docs.prerender: true` in `farm.config.ts` to have `farm build` render every
