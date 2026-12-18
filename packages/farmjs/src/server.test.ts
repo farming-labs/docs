@@ -1798,6 +1798,28 @@ describe("createFarmDocsMultiRuntimeHandler", () => {
     }),
   };
 
+  it("serves each root's own sprite by its exact content-addressed path", async () => {
+    const icons = (i: number) => ({ book: `<path d="M${i} 0${" L1 1".repeat(1000)}"/>` });
+    const roots = [
+      { ...harness, icons: icons(1) },
+      { ...statewire, icons: icons(2) },
+    ];
+    const handle = createFarmDocsMultiRuntimeHandler(roots, options);
+    for (const root of roots) {
+      const sprite = getFarmDocsIconSprite(root.icons)!;
+      const url = "https://farm.example" + sprite.path;
+      const get = await handle(new Request(url));
+      expect(get?.status).toBe(200);
+      expect(await get?.text()).toBe(sprite.svg);
+      const head = await handle(new Request(url, { method: "HEAD" }));
+      expect(head?.headers.get("cache-control")).toContain("immutable");
+      expect(head?.body).toBeNull();
+    }
+    expect(
+      await handle(new Request("https://farm.example/__farm_docs/icons/unknown.svg")),
+    ).toBeNull();
+  });
+
   it("serves each root's pages and Markdown under its own entry", async () => {
     const handler = createFarmDocsMultiRuntimeHandler([harness, statewire], options);
 

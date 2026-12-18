@@ -94,6 +94,10 @@ same theme. This is the same unified CSS entrypoint used by the Next.js,
 TanStack Start, SvelteKit, Astro, and Nuxt integrations. The adapter does not
 ship or inject a second Farm-specific theme stylesheet.
 
+When a docs root overrides `icons`, its pages can reference a different SVG
+sprite. The adapter serves each root's sprite at its content-based URL. Small icon
+sets stay inline.
+
 ## Repeated production builds
 
 The adapter reuses unchanged Markdown/MDX compilation and syntax highlighting

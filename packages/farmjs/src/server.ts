@@ -3417,6 +3417,7 @@ export function createFarmDocsRuntimeHandler(
 function createFarmDocsSingleRuntimeHandler(
   config: DocsConfig & Record<string, any>,
   options: FarmDocsRuntimeHandlerOptions,
+  iconSets: unknown[] = [],
 ) {
   // Farm core shallow-merges farm.config's inline docs options over docs.config, so a theme set
   // or a page option replaced inline only meets the theme's defaults here.
@@ -3426,6 +3427,7 @@ function createFarmDocsSingleRuntimeHandler(
     _immutableContent: options.immutableContent === true,
     _isPathGuarded: options.isPathGuarded,
   };
+  iconSets.push(runtimeConfig.icons);
   const docsServer = createDocsServer(runtimeConfig);
   const mcpServer = docsServer.mcpServer;
   if (mcpServer && options.registerMCPServer && mcpServer.route.startsWith("/")) {
@@ -3549,9 +3551,11 @@ function createFarmDocsSingleRuntimeHandler(
   return async function handleFarmDocsRuntimeRequest(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
     if (url.pathname.startsWith(FARM_DOCS_ICON_SPRITE_PREFIX)) {
-      // Each docs root answers its own icons' sprite; another root's falls through to it.
-      const sprite = getFarmDocsIconSprite(runtimeConfig.icons);
-      if (sprite && url.pathname === sprite.path) {
+      // Sprite URLs live outside the docs roots. Resolve them lazily from all themed configs.
+      const sprite = iconSets
+        .map(getFarmDocsIconSprite)
+        .find((item) => item?.path === url.pathname);
+      if (sprite) {
         return new Response(request.method.toUpperCase() === "HEAD" ? null : sprite.svg, {
           status: 200,
           headers: {
@@ -3665,14 +3669,19 @@ export function createFarmDocsMultiRuntimeHandler(
   options: FarmDocsRuntimeHandlerOptions = {},
 ): (request: Request) => Promise<Response | null> {
   const apiRoute = configs[0]?.cloud?.apiRoute;
+  const iconSets: unknown[] = [];
   return createDocsRootHandler(
     configs.map(({ roots: _roots, ...config }, index) => ({
       entry: farmDocsPath(config),
-      handle: createFarmDocsSingleRuntimeHandler(config, {
-        ...options,
-        // The first root owns MCP, so it alone is listed in the AI catalog.
-        registerMCPServer: index === 0 ? options.registerMCPServer : undefined,
-      }),
+      handle: createFarmDocsSingleRuntimeHandler(
+        config,
+        {
+          ...options,
+          // The first root owns MCP, so it alone is listed in the AI catalog.
+          registerMCPServer: index === 0 ? options.registerMCPServer : undefined,
+        },
+        iconSets,
+      ),
     })),
     { apiRoute: typeof apiRoute === "string" && apiRoute.trim() ? apiRoute : undefined },
   );
