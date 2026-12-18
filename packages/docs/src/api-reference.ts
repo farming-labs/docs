@@ -1139,7 +1139,7 @@ export async function createApiReferenceOperationMarkdownResponse(
     locale: options.locale,
     canonicalUrl,
     contentLocation,
-    pages: [...(options.pages ?? []), ...operationPages],
+    pages: page ? undefined : [...(options.pages ?? []), ...operationPages],
     sitemap: options.sitemap,
   });
 }

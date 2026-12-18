@@ -137,6 +137,10 @@ cannot negotiate `Accept: text/markdown`, so agents
 use the `.md` URL the page links to. Markdown, search, `llms.txt`, and MCP keep
 rendering on request.
 
+For a matched OpenAPI operation, the server builds Markdown from the OpenAPI
+document without loading ordinary pages. A missing operation can still use the
+docs index to suggest related pages.
+
 On a server with immutable files, the first Markdown request lists the source
 paths and reads the matching page and its optional `agent.md`. Search, the
 sitemap, and suggestions for a missing page need the full index. The server
