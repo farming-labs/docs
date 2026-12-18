@@ -38,6 +38,30 @@ afterEach(() => {
 });
 
 describe("Farm.js content loading", () => {
+  it.each([false, true])(
+    "reserves agent.md for its owner without hiding agent pages (bundled %s)",
+    async (bundled) => {
+      function server(withPage: boolean) {
+        if (withPage) write("guide/agent/page.md", "# Agent UI");
+        return createDocsServer({
+          ...config,
+          rootDir,
+          _preloadedContent: bundled
+            ? {
+                "/docs/guide/page.mdx": "# Guide",
+                "/docs/guide/agent.md": "# Agent guide",
+                ...(withPage ? { "/docs/guide/agent/page.md": "# Agent UI" } : {}),
+              }
+            : undefined,
+        });
+      }
+      const docs = server(false);
+      const target = { pathname: "/docs/guide/agent" };
+      expect(await (await docs.handle(request("/docs/guide.md")))?.text()).toContain("Agent guide");
+      await expect(docs.load(target)).rejects.toMatchObject({ status: 404 });
+      expect((await server(true).load(target)).sourcePath).toBe("/docs/guide/agent/page.md");
+    },
+  );
   it("lists human prerender paths in file order without reading sidecars or timestamps", () => {
     write("guide/index.md", "# Alternate");
     write("guide/hidden.mdx", "---\naudience: agent\n---\n# Hidden");

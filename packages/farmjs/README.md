@@ -147,6 +147,10 @@ sitemap, and suggestions for a missing page need the full index. The server
 reuses pages it already read when it builds that index. A new server picks up
 the files from the next build.
 
+A sibling `guide/agent.md` supplies the body of `/docs/guide.md`. To publish a
+separate reader page at `/docs/guide/agent`, use `guide/agent/page.md` or
+`guide/agent.mdx`.
+
 ## Static 404 page on Vercel
 
 Farm's `experimental.staticNotFound` sends URLs no route answers to a static
