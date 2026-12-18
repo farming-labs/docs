@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDocsContentMapCache, createPreparedContentCache } from "./prepared-content-cache.js";
+import * as markdown from "./markdown-sections.js";
 import { buildDocsSearchDocuments } from "./search.js";
 import type { DocsSearchSourcePage } from "./types.js";
 
@@ -106,6 +107,28 @@ describe("prepared content", () => {
     expect(documents.map((doc) => doc.type)).toEqual(["page", "heading", "heading"]);
     expect(documents.every((doc) => doc.content.includes("Other body."))).toBe(true);
     expect(buildDocsSearchDocuments([page])).toEqual(expected);
+  });
+
+  it("keeps two working sets without retaining their source twice", () => {
+    const pages = (root: string) =>
+      Array.from({ length: 45 }, (_, i) => ({
+        url: `/${root}/${i}`,
+        title: "Guide",
+        content: `## Setup\n\n${root} ${i} ${"read ".repeat(10000)}`,
+      }));
+    const current = pages("current");
+    const expected = buildDocsSearchDocuments(current);
+    buildDocsSearchDocuments(pages("archive"));
+    const parse = vi.spyOn(markdown, "parseDocsMarkdownSections");
+    try {
+      expect(buildDocsSearchDocuments(current)).toEqual(expected);
+      expect(parse).not.toHaveBeenCalled();
+      current[0].content = current[0].content.replace("Setup", "Start");
+      expect(buildDocsSearchDocuments(current)[1].section).toBe("Start");
+      expect(parse).toHaveBeenCalledTimes(1);
+    } finally {
+      parse.mockRestore();
+    }
   });
 
   it("keys only the projected contract and scope, including agent source edits", () => {

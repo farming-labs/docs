@@ -624,6 +624,9 @@ Use this when you deploy to a static host and don’t run a server. Search and A
 Search is enabled by default. If you do nothing, the docs API uses the built-in simple adapter with
 section-based chunking so heading matches feel more precise than page-level search.
 
+Repeated searches can reuse parsed sections while the source and its audience stay the same.
+The in-memory cache is bounded. Switching versions preserves each page's own links and headings.
+
 ```ts title="docs.config.ts"
 export default defineDocs({
   entry: "docs",

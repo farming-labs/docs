@@ -1206,24 +1206,23 @@ function getPageAudienceSearchText(
 
 // Search warnings strip every page's markdown on each query. The text depends only
 // on these inputs, so an edited source or contract misses.
-const pageAudienceIndexContents = createPreparedContentCache<{ source: string; content: string }>(
-  4_096,
-  16_000_000,
-);
+const pageAudienceIndexContents = createPreparedContentCache<{
+  source: string;
+  content: string;
+  revision: symbol;
+}>(4_096, 16_000_000);
 
-function getPageAudienceIndexContent(
-  page: DocsSearchSourcePage,
-  audience: DocsContentAudience,
-): string {
+function getPageAudienceIndex(page: DocsSearchSourcePage, audience: DocsContentAudience) {
   const source = getPageAudienceSource(page, audience);
   const key = JSON.stringify([audience, page.url, renderPageAgentContractMarkdown(page.agent)]);
   const cached = pageAudienceIndexContents.get(key);
-  if (cached && cached.source === source) return cached.content;
+  if (cached && cached.source === source) return cached;
   const content = normalizeWhitespace(
     [getPageAudienceSearchText(page, audience), getPageAgentContractSearchText(page)].join(" "),
   );
-  pageAudienceIndexContents.set(key, { source, content }, source.length + content.length);
-  return content;
+  const indexed = { source, content, revision: Symbol() };
+  pageAudienceIndexContents.set(key, indexed, source.length + content.length);
+  return indexed;
 }
 
 function sortRetrievalSourceValues(values: readonly string[]): string[] | undefined {
@@ -2229,6 +2228,7 @@ function hasOppositeAudienceEvidence(options: {
 function pageToSearchDocument(
   rawPage: DocsSearchSourcePage,
   audience: DocsContentAudience = "human",
+  indexedContent?: string,
 ): DocsSearchDocument {
   const page = localizeDocsSearchPage(rawPage, rawPage.locale);
   const scope = resolveDocsSearchPageScope(page);
@@ -2236,7 +2236,7 @@ function pageToSearchDocument(
     id: makeDocumentId(page.url, "page"),
     url: page.url,
     title: page.title,
-    content: getPageAudienceIndexContent(page, audience),
+    content: indexedContent ?? getPageAudienceIndex(page, audience).content,
     description: page.description,
     type: "page",
     locale: page.locale,
@@ -2399,19 +2399,37 @@ function splitPageIntoSections(
   });
 }
 
-// The page text already lives in pageAudienceIndexContents. Keeping a second copy here
-// evicts sections from large sites, forcing the next query to parse them again.
+// Only the page index retains and compares the exact source. An edit or eviction
+// gives it a new revision, invalidating sections without retaining another source.
+type PreparedSection = Omit<DocsSearchDocument, "content"> & {
+  content: string | [start: number, end: number];
+};
+
 const preparedSearchSections = createPreparedContentCache<{
-  source: string;
-  sections: DocsSearchDocument[];
+  revision: symbol;
+  sections: PreparedSection[];
 }>();
 
-function copySearchDocuments(documents: DocsSearchDocument[]): DocsSearchDocument[] {
-  return documents.map((document) => ({
+function copySection(document: PreparedSection, content: string): DocsSearchDocument {
+  return {
     ...document,
+    content,
     ...(document.package ? { package: [...document.package] } : {}),
     ...(document.tags ? { tags: [...document.tags] } : {}),
-  }));
+  };
+}
+
+function prepareSections(text: string, sections: DocsSearchDocument[]): PreparedSection[] {
+  // Markdown headings overlap. Advance by the match start so nested headings
+  // can reuse their parent's text. Stop searching after a full unmatched scan.
+  let cursor = 0;
+  return sections.map((section) => {
+    const start = text.indexOf(section.content, cursor);
+    cursor = start === -1 ? text.length : start;
+    const copy: PreparedSection = copySection(section, section.content);
+    if (start !== -1) copy.content = [start, start + section.content.length];
+    return copy;
+  });
 }
 
 export function buildDocsSearchDocuments(
@@ -2423,10 +2441,9 @@ export function buildDocsSearchDocuments(
 
   const prepared = filterDocsPagesByAudience(pages, audience).map((rawPage) => {
     const page = localizeDocsSearchPage(rawPage, rawPage.locale);
-    const base = pageToSearchDocument(page, audience);
+    const { content, revision } = getPageAudienceIndex(page, audience);
+    const base = pageToSearchDocument(page, audience, content);
     if (strategy === "page") return { base };
-    // Compare the exact source separately so a hit never serializes the entire file.
-    const source = getPageAudienceSource(page, audience);
     const key = JSON.stringify([
       audience,
       page.title,
@@ -2437,22 +2454,30 @@ export function buildDocsSearchDocuments(
       resolveDocsSearchPageScope(page),
     ]);
     const cached = preparedSearchSections.get(key);
-    return { base, page, key, source, cached };
+    return { base, page, key, revision, cached };
   });
 
   // Read the entire working set before admitting misses. Otherwise a corpus
   // larger than the cache evicts each upcoming hit during a sequential scan.
-  return prepared.flatMap(({ base, page, key, source, cached }) => {
+  return prepared.flatMap(({ base, page, key, revision, cached }) => {
     if (!page) return [base];
     let sections: DocsSearchDocument[];
-    if (cached && cached.source === source) {
-      sections = copySearchDocuments(cached.sections);
+    if (cached && cached.revision === revision) {
+      sections = cached.sections.map((section) =>
+        copySection(
+          section,
+          typeof section.content === "string"
+            ? section.content
+            : base.content.slice(...section.content),
+        ),
+      );
     } else {
       sections = splitPageIntoSections(page, audience);
+      const compact = prepareSections(base.content, sections);
       preparedSearchSections.set(
         key,
-        { source, sections: copySearchDocuments(sections) },
-        source.length + JSON.stringify(sections).length,
+        { revision, sections: compact },
+        JSON.stringify(compact).length,
       );
     }
     return base.content || sections.length === 0 ? [base, ...sections] : sections;
