@@ -1072,19 +1072,34 @@ function mergeSearchResults(
   return results;
 }
 
+/**
+ * The local projection of every document, which provider hits are replaced with. A provider
+ * returns a page of hits, so only that many projections are ever read in full: each one's
+ * snippet and score, most of a provider search's CPU when built for every document, are built
+ * when first read.
+ */
 function buildAudienceProjectionSearchResults(
   documents: readonly DocsSearchDocument[],
   query: string,
 ): DocsSearchResult[] {
   return documents.map((document) => {
-    const score = scoreDocument(query, document);
+    let description: { value: string | undefined } | undefined;
+    let score: { value: number } | undefined;
     return {
       id: document.id,
       url: document.url,
       content: document.section ? `${document.title} — ${document.section}` : document.title,
-      description: cleanSearchResultText(buildSnippet(document, query) ?? document.description),
+      get description() {
+        description ??= {
+          value: cleanSearchResultText(buildSnippet(document, query) ?? document.description),
+        };
+        return description.value;
+      },
       type: document.type,
-      score,
+      get score() {
+        score ??= { value: scoreDocument(query, document) };
+        return score.value;
+      },
       section: document.section,
     };
   });
