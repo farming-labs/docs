@@ -1058,6 +1058,42 @@ describe("createFarmDocsRuntimeHandler", () => {
       expect(adapter.configModule).toBeUndefined();
     });
 
+    it("keeps credentials out of the page's config", async () => {
+      const { html } = await render({
+        apiKey: "secret-root-key",
+        search: {
+          provider: "algolia",
+          appId: "APPID",
+          indexName: "docs",
+          searchApiKey: "secret-algolia-search-key",
+          adminApiKey: "secret-algolia-admin-key",
+        },
+        ai: {
+          enabled: true,
+          apiKey: "secret-ai-key",
+          providers: { groq: { baseUrl: "https://groq.example/v1", apiKey: "secret-groq-key" } },
+        },
+        agent: { compact: { apiKey: "secret-compact-key" } },
+        codeBlocks: {
+          validate: { planner: { provider: "llm", apiKey: "secret-planner-key" } },
+        },
+      });
+      const adapter = JSON.parse(
+        html.match(/window\.__FARM_DOCS_ADAPTER__=(.*?);<\/script>/)![1]!,
+      ) as { config: Record<string, any> };
+
+      expect(html).not.toContain("secret-");
+      expect(adapter.config.search).toEqual({
+        provider: "algolia",
+        appId: "APPID",
+        indexName: "docs",
+      });
+      expect(adapter.config.ai).toEqual({
+        enabled: true,
+        providers: { groq: { baseUrl: "https://groq.example/v1" } },
+      });
+    });
+
     it("leaves the icons to the config module when Farm marks them as the module's", async () => {
       const icons = { book: "<path d='M0 0'/>" };
       const onFeedback = () => undefined;
