@@ -2312,15 +2312,14 @@ Run the cobalt provenance marker.
 
   it("never syncs the agent projection into a public hosted index", async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi
-      .fn()
-      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ hits: [] }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      ) as typeof fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/batch")
+        ? new Response("{}", { status: 200 })
+        : new Response(JSON.stringify({ hits: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+    ) as typeof fetch;
 
     try {
       await performDocsSearch({
@@ -2357,9 +2356,12 @@ Run the cobalt provenance marker.
         },
       });
 
-      const syncPayload = JSON.parse(
-        String(vi.mocked(globalThis.fetch).mock.calls[0]?.[1]?.body),
-      ) as { requests: Array<{ body: { content?: string } }> };
+      const syncCall = vi
+        .mocked(globalThis.fetch)
+        .mock.calls.find(([input]) => String(input).endsWith("/batch"));
+      const syncPayload = JSON.parse(String(syncCall?.[1]?.body)) as {
+        requests: Array<{ body: { content?: string } }>;
+      };
       const indexedContent = syncPayload.requests
         .map((request) => request.body.content ?? "")
         .join(" ");
@@ -3987,6 +3989,133 @@ describe("remote search adapters", () => {
     expect(settingsWrites("searchable-owned-index")).toEqual([]);
   });
 
+  it("writes records once and lets later server instances skip what the index already holds", async () => {
+    const stored = new Map<string, Record<string, unknown>>();
+    // Undefined until the first batch creates the index.
+    let settings: Record<string, unknown> | undefined;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/batch")) {
+        const { requests } = JSON.parse(String(init?.body)) as {
+          requests: Array<{ body: Record<string, unknown> }>;
+        };
+        for (const { body } of requests) stored.set(String(body.objectID), body);
+        settings ??= {};
+        return Response.json({ taskID: 1 });
+      }
+      if (url.includes("/task/")) return Response.json({ status: "published" });
+      if (url.endsWith("/settings")) {
+        if (init?.method === "PUT") {
+          settings = { ...settings, ...JSON.parse(String(init.body)) };
+          return Response.json({ taskID: 2 });
+        }
+        return settings
+          ? Response.json(settings)
+          : Response.json({ message: "Index does not exist" }, { status: 404 });
+      }
+      if (url.endsWith("/query")) {
+        const { filters } = JSON.parse(String(init?.body)) as { filters?: string };
+        const tag = /^_tags:"(.+)"$/u.exec(filters ?? "")?.[1];
+        const nbHits = [...stored.values()].filter((record) =>
+          (record._tags as string[]).includes(tag ?? ""),
+        ).length;
+        return Response.json({ hits: [], nbHits, exhaustiveNbHits: true });
+      }
+      throw new Error(`Unexpected Algolia request: ${url}`);
+    });
+    const adapter = createAlgoliaSearchAdapter({
+      provider: "algolia",
+      appId: "cold-start-app",
+      indexName: "cold-start-index",
+      searchApiKey: "search-key",
+      adminApiKey: "admin-key",
+    });
+    const sync = (marker: string) => {
+      const pages = [
+        {
+          title: "Cold start",
+          url: "/docs/cold-start",
+          content: `Cold start ${marker}.`,
+          rawContent: `# Cold start\n\nCold start ${marker}.`,
+        },
+        {
+          title: "Second page",
+          url: "/docs/second-page",
+          content: "Second page body.",
+          rawContent: "# Second page\n\nSecond page body.",
+        },
+      ];
+      return adapter.index!({
+        pages,
+        documents: buildDocsSearchDocuments(pages),
+        audience: "human",
+        baseUrl: "https://docs.example.com",
+        chunking: { strategy: "section" },
+      } as DocsSearchAdapterContext);
+    };
+    const requests = () => {
+      const made = vi.mocked(globalThis.fetch).mock.calls.map(([input, init]) => {
+        const url = String(input);
+        if (url.endsWith("/batch")) return "batch";
+        if (url.includes("/task/")) return "task";
+        if (url.endsWith("/settings")) return `settings ${init?.method ?? "GET"}`;
+        return "query";
+      });
+      vi.mocked(globalThis.fetch).mockClear();
+      return made;
+    };
+    const syncTags = () =>
+      new Set(
+        [...stored.values()].flatMap((record) =>
+          (record._tags as string[]).filter((tag) => tag.startsWith("docs-sync:")),
+        ),
+      );
+
+    // A new index: nothing to count and no settings yet.
+    await sync("alpha");
+    expect(requests()).toEqual([
+      "settings GET",
+      "query",
+      "batch",
+      "task",
+      "settings GET",
+      "settings PUT",
+    ]);
+    expect(stored.size).toBeGreaterThan(1);
+    expect(syncTags().size).toBe(1);
+    const [alphaTag] = syncTags();
+    expect(alphaTag).toMatch(/^docs-sync:sha256:[a-f0-9]{64}$/u);
+
+    // Another instance with the same content asks once and writes nothing.
+    await sync("alpha");
+    const checkCall = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.find(([input]) => String(input).endsWith("/query"));
+    expect(JSON.parse(String(checkCall?.[1]?.body))).toEqual({
+      query: "",
+      filters: `_tags:"${alphaTag}"`,
+      hitsPerPage: 0,
+      analytics: false,
+    });
+    expect(new Headers(checkCall?.[1]?.headers).get("X-Algolia-API-Key")).toBe("admin-key");
+    expect(requests()).toEqual(["settings GET", "query"]);
+
+    // Changed content is a different set of records.
+    await sync("beta");
+    expect(requests()).toEqual(["settings GET", "query", "batch", "task"]);
+    expect(syncTags()).not.toContain(alphaTag);
+
+    // A record something else rewrote without the tag makes the count fall short.
+    const [rewritten] = stored.values();
+    rewritten!._tags = (rewritten!._tags as string[]).filter(
+      (tag) => !tag.startsWith("docs-sync:"),
+    );
+    await sync("beta");
+    expect(requests()).toEqual(["settings GET", "query", "batch", "task"]);
+    await sync("beta");
+    expect(requests()).toEqual(["settings GET", "query"]);
+  });
+
   it("trims oversized Algolia records before syncing", async () => {
     vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
       if (String(input).endsWith("/batch")) {
@@ -4022,7 +4151,9 @@ describe("remote search adapters", () => {
       ],
     } as DocsSearchAdapterContext);
 
-    const call = vi.mocked(globalThis.fetch).mock.calls[0];
+    const call = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.find(([input]) => String(input).endsWith("/batch"));
     expect(call).toBeDefined();
     const init = call?.[1];
     expect(typeof init?.body).toBe("string");
@@ -4097,6 +4228,7 @@ describe("remote search adapters", () => {
     expect(indexedRecord?._tags).toEqual([
       indexedRecord?.source_corpus_id,
       `docs-generation:${String(indexedRecord?.source_index_generation)}`,
+      expect.stringMatching(/^docs-sync:sha256:[a-f0-9]{64}$/u),
     ]);
     expect(indexedRecord?.source_corpus_id).toMatch(/^sha256:[a-f0-9]{64}$/u);
     expect(operations).toEqual(["addObject"]);
@@ -4105,9 +4237,11 @@ describe("remote search adapters", () => {
     ).toBe(false);
 
     const results = await adapter.search({ query: "install", limit: 5 }, context);
+    // The search's own query, after the sync's check for records already written.
     const queryCall = vi
       .mocked(globalThis.fetch)
-      .mock.calls.find(([input]) => String(input).endsWith("/query"));
+      .mock.calls.filter(([input]) => String(input).endsWith("/query"))
+      .pop();
     const queryBody = JSON.parse(String(queryCall?.[1]?.body)) as {
       filters?: string;
     };
@@ -4562,7 +4696,8 @@ Agent-safe indigo procedure.
       expect(results[0]?.url).toBe("/docs/failed-sync-fallback");
     }
     expect(batches()).toBe(1);
-    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(1);
+    // The one sync attempt: its check for records already written, its settings read, its batch.
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(3);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain("algolia search index sync failed");
 

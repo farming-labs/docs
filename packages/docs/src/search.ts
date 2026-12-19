@@ -32,7 +32,11 @@ import type {
   TypesenseDocsSearchConfig,
 } from "./types.js";
 import { filterDocsPagesByAccess } from "./access.js";
-import { digestDocsRetrievalContent, isDocsRetrievalCanonicalUrl } from "./retrieval-digest.js";
+import {
+  digestDocsContent,
+  digestDocsRetrievalContent,
+  isDocsRetrievalCanonicalUrl,
+} from "./retrieval-digest.js";
 import {
   createDocsPaginationCursor,
   DocsPaginationCursorError,
@@ -3013,7 +3017,13 @@ function getHostedIndexGenerationTag(indexGeneration: string): string {
   return `docs-generation:${indexGeneration}`;
 }
 
-function buildAlgoliaRecord(document: DocsSearchDocument, corpusId?: string) {
+/**
+ * Records are sized and hashed with this stand-in for their sync tag, then given the tag. The
+ * real tag has the same length, so the size limit still holds.
+ */
+const ALGOLIA_SYNC_TAG_PLACEHOLDER = `docs-sync:sha256:${"0".repeat(64)}`;
+
+function buildAlgoliaRecord(document: DocsSearchDocument, corpusId?: string, syncTag?: string) {
   const providerDocumentId = corpusId
     ? makeHostedProviderDocumentId(corpusId, document.id)
     : document.id;
@@ -3035,8 +3045,8 @@ function buildAlgoliaRecord(document: DocsSearchDocument, corpusId?: string) {
     package: document.package,
     tags: document.tags,
     _tags:
-      corpusId || generationTag
-        ? [corpusId, generationTag].filter((value): value is string => Boolean(value))
+      corpusId || generationTag || syncTag
+        ? [corpusId, generationTag, syncTag].filter((value): value is string => Boolean(value))
         : undefined,
     ...serializeHostedRetrievalSource(document.source, corpusId, document.id),
   };
@@ -4398,20 +4408,80 @@ async function ensureAlgoliaSearchableAttributes(
   config: AlgoliaDocsSearchConfig,
   signal?: AbortSignal,
 ): Promise<void> {
-  const settingsUrl = `${getAlgoliaAdminBase(config)}/1/indexes/${encodeURIComponent(config.indexName)}/settings`;
-  const current = await fetch(settingsUrl, { headers: getAlgoliaAdminHeaders(config), signal });
+  if (await hasAlgoliaSearchableAttributes(config, signal)) return;
+  await setAlgoliaSearchableAttributes(config, signal);
+}
+
+function getAlgoliaSettingsUrl(config: AlgoliaDocsSearchConfig): string {
+  return `${getAlgoliaAdminBase(config)}/1/indexes/${encodeURIComponent(config.indexName)}/settings`;
+}
+
+async function hasAlgoliaSearchableAttributes(
+  config: AlgoliaDocsSearchConfig,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const current = await fetch(getAlgoliaSettingsUrl(config), {
+    headers: getAlgoliaAdminHeaders(config),
+    signal,
+  });
   ensureOk(current, "Failed to read Algolia index settings");
   const settings = (await readResponseJson(current)) as { searchableAttributes?: unknown } | null;
-  if (Array.isArray(settings?.searchableAttributes) && settings.searchableAttributes.length > 0) {
-    return;
-  }
-  const updated = await fetch(settingsUrl, {
+  return Array.isArray(settings?.searchableAttributes) && settings.searchableAttributes.length > 0;
+}
+
+async function setAlgoliaSearchableAttributes(
+  config: AlgoliaDocsSearchConfig,
+  signal?: AbortSignal,
+): Promise<void> {
+  const updated = await fetch(getAlgoliaSettingsUrl(config), {
     method: "PUT",
     headers: getAlgoliaAdminHeaders(config),
     body: JSON.stringify({ searchableAttributes: ALGOLIA_SEARCHABLE_ATTRIBUTES }),
     signal,
   });
   ensureOk(updated, "Failed to set Algolia searchable attributes");
+}
+
+/**
+ * Says whether the index already holds exactly the records a sync would write: every one of
+ * them carries the tag that hashes the whole set, so a full count of that tag means none is
+ * missing or was overwritten since. Any doubt answers no, and the sync writes them all again.
+ */
+async function algoliaIndexHoldsRecords(
+  config: AlgoliaDocsSearchConfig,
+  syncTag: string,
+  count: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  try {
+    const response = await fetch(
+      `${getAlgoliaSearchBase(config)}/1/indexes/${encodeURIComponent(config.indexName)}/query`,
+      {
+        method: "POST",
+        headers: getAlgoliaAdminHeaders(config),
+        body: JSON.stringify({
+          query: "",
+          filters: `_tags:${quoteAlgoliaFilterValue(syncTag)}`,
+          hitsPerPage: 0,
+          analytics: false,
+        }),
+        signal,
+      },
+    );
+    if (!response.ok) return false;
+    const payload = (await readResponseJson(response)) as {
+      nbHits?: unknown;
+      exhaustiveNbHits?: unknown;
+      exhaustive?: { nbHits?: unknown };
+    } | null;
+    return (
+      payload?.nbHits === count &&
+      payload.exhaustiveNbHits !== false &&
+      payload.exhaustive?.nbHits !== false
+    );
+  } catch {
+    return false;
+  }
 }
 
 function quoteAlgoliaFilterValue(value: string): string {
@@ -4433,23 +4503,43 @@ export function createAlgoliaSearchAdapter(config: AlgoliaDocsSearchConfig): Doc
         baseUrl: context.baseUrl,
         indexGeneration: context.indexGeneration,
       });
-      const requests = documents.map((document) => ({
-        action: "addObject" as const,
-        body: buildAlgoliaRecord(document, corpusId),
-      }));
-      await executeAlgoliaBatch(
-        config,
-        requests,
-        "Failed to sync documents to Algolia",
-        context.signal,
+      // A sync with nothing to write touches nothing.
+      if (documents.length === 0) return;
+      const records = documents.map((document) =>
+        buildAlgoliaRecord(document, corpusId, ALGOLIA_SYNC_TAG_PLACEHOLDER),
       );
+      const syncTag = `docs-sync:${digestDocsContent(JSON.stringify(records))}`;
+      for (const record of records) {
+        record._tags = (record._tags as string[]).map((tag) =>
+          tag === ALGOLIA_SYNC_TAG_PLACEHOLDER ? syncTag : tag,
+        );
+      }
+
+      // Each new server instance syncs before its first search. When an earlier one already
+      // wrote these records, that costs one round trip instead of the whole upload and the wait
+      // for Algolia to publish it. The settings are read meanwhile.
+      const searchableAttributesSet = hasAlgoliaSearchableAttributes(config, context.signal);
+      searchableAttributesSet.catch(() => undefined);
+      if (!(await algoliaIndexHoldsRecords(config, syncTag, records.length, context.signal))) {
+        await executeAlgoliaBatch(
+          config,
+          records.map((body) => ({ action: "addObject" as const, body })),
+          "Failed to sync documents to Algolia",
+          context.signal,
+        );
+      }
+
       // The records are synced, and search works without the setting, so a key that may not
-      // edit settings does not fail the sync. A sync with nothing to write touches nothing.
-      if (requests.length > 0) {
-        await ensureAlgoliaSearchableAttributes(config, context.signal).catch((error: unknown) => {
+      // edit settings does not fail the sync.
+      await searchableAttributesSet
+        .then(
+          (set) => (set ? undefined : setAlgoliaSearchableAttributes(config, context.signal)),
+          // An index the batch has just created had no settings to read yet.
+          () => ensureAlgoliaSearchableAttributes(config, context.signal),
+        )
+        .catch((error: unknown) => {
           console.warn("[docs] Could not set the Algolia index's searchable attributes.", error);
         });
-      }
     },
     async search(query, context) {
       return (
