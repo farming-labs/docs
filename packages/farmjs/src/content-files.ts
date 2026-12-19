@@ -5,9 +5,9 @@ import {
   normalizeDocsRelated,
   normalizePageAgentFrontmatter,
   normalizeDocsOkfTrustMetadataInput,
-  resolveDocsAudienceMdxContent,
   resolveDocsPageAudience,
 } from "@farming-labs/docs";
+import { projectDocsAudienceContent } from "./audience-projections.js";
 import { farmDocsPageUrl } from "./page-path.js";
 import type { ContentPage } from "./content.js";
 
@@ -64,8 +64,8 @@ export function readDocsContentFile(
 ): ContentPage {
   const { path: full, slug, url, baseName, isIndex } = file;
   const { data, content } = matter(fs.readFileSync(full, "utf-8"));
-  const humanRawContent = resolveDocsAudienceMdxContent(content, "human");
-  const pageAgentRawContent = resolveDocsAudienceMdxContent(content, "agent");
+  const humanRawContent = projectDocsAudienceContent(content, "human");
+  const pageAgentRawContent = projectDocsAudienceContent(content, "agent");
   const related = normalizeDocsRelated(data.related);
   const agentDoc = isIndex ? readAgentDoc(path.dirname(full), lastModified) : undefined;
   const title =
@@ -109,7 +109,7 @@ function readAgentDoc(dir: string, lastModified: LastModified) {
 
   const raw = fs.readFileSync(agentPath, "utf-8");
   const { content } = matter(raw);
-  const agentRawContent = resolveDocsAudienceMdxContent(content, "agent");
+  const agentRawContent = projectDocsAudienceContent(content, "agent");
   const agentLastModified = lastModified(agentPath);
   return {
     agentContent: stripMarkdown(agentRawContent),

@@ -1,5 +1,6 @@
 import type { DocsConfig } from "@farming-labs/docs";
 import { docsAgentSkillsBundle } from "./agent-skills.js";
+import { docsAudienceProjectionsBundle } from "./audience-projections-plugin.js";
 import {
   FARM_DOCS_UNIVERSAL_UI,
   farmDocsRuntimeAdapter,
@@ -82,7 +83,7 @@ function normalizeExistingDocs(value: FarmConfigLike["docs"]): FarmDocsCoreConfi
 
 function appendDocsVitePlugins(
   config: FarmViteConfigLike = {},
-  options: FarmDocsAdapterOptions,
+  options: FarmDocsAdapterOptions & { contentDir?: string; srcDir?: string },
 ): FarmViteConfigLike {
   const {
     codeBlockThemes,
@@ -90,13 +91,16 @@ function appendDocsVitePlugins(
     buildCache,
     configPath,
     config: docsConfig,
+    contentDir,
     shell,
+    srcDir,
   } = options;
   return {
     ...config,
     plugins: [
       docsMdx({ codeBlockThemes, contentRoots, buildCache, configPath, config: docsConfig }),
       docsAgentSkillsBundle({ configPath }),
+      docsAudienceProjectionsBundle({ configPath, contentDir, srcDir, contentRoots }),
       docsShell(shell),
       ...(config.plugins ?? []),
     ],
@@ -105,7 +109,7 @@ function appendDocsVitePlugins(
 
 function withDocsViteConfig(
   value: FarmConfigLike["vite"],
-  options: FarmDocsAdapterOptions,
+  options: FarmDocsAdapterOptions & { contentDir?: string; srcDir?: string },
 ): FarmViteConfigLike | FarmViteConfigFactory {
   if (typeof value === "function") {
     return (config) => appendDocsVitePlugins(value(config), options);
@@ -189,6 +193,13 @@ export function withDocs<TConfig extends FarmConfigLike>(
       ...options,
       configPath: options.configPath ?? existing.configPath,
       config,
+      contentDir:
+        typeof existing.contentDir === "string"
+          ? existing.contentDir
+          : typeof config?.contentDir === "string"
+            ? config.contentDir
+            : undefined,
+      srcDir: typeof farmConfig.srcDir === "string" ? farmConfig.srcDir : undefined,
     }),
     docs: {
       ...existing,

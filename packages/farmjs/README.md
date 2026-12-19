@@ -103,6 +103,15 @@ When a docs root overrides `icons`, its pages can reference a different SVG
 sprite. The adapter serves each root's sprite at its content-based URL. Small icon
 sets stay inline.
 
+## Audience projections in production builds
+
+A page with `<Agent>`, `<Human>` or `<Audience>` has a human and an agent version, and
+working them out parses the page's MDX. A server reads every page before its first search,
+MCP, `llms.txt` or Markdown response, so a production build works the versions out ahead of
+time and puts them in the server bundle, keyed by a hash of each page body. A page whose body
+differs from the one the build saw, and every page in development, is worked out when it is
+read, as before.
+
 ## Repeated production builds
 
 The adapter reuses unchanged Markdown/MDX compilation and syntax highlighting
