@@ -337,6 +337,11 @@ Set `immutableContent: true` only for runtime handlers that serve a fixed build.
 pipeline without taking over application routes. The server also exposes
 `load`, `GET`, `POST`, and `MCP` for custom routing.
 
+Inside a Farm request, search and Ask AI answer without waiting for analytics
+delivery: the adapter sends each event with Farm's `after()`, which keeps a
+serverless invocation alive until it arrives. Called outside a Farm request, the
+handler delivers the event before it returns.
+
 ## Entrypoints
 
 | Entrypoint | Purpose |
