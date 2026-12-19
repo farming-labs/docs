@@ -3930,9 +3930,61 @@ describe("remote search adapters", () => {
     ) as Record<string, unknown>;
     expect(request).toMatchObject({
       hitsPerPage: 5,
-      restrictSearchableAttributes: ["title", "section", "content", "description"],
       filters: 'objectID:"/docs/next#page"',
     });
+    // Algolia rejects the whole query when the index's searchableAttributes leave a named field out.
+    expect(request).not.toHaveProperty("restrictSearchableAttributes");
+  });
+
+  it("sets searchable attributes on a synced Algolia index that has none", async () => {
+    const settingsByIndex: Record<string, Record<string, unknown>> = {
+      "searchable-unset-index": {},
+      "searchable-owned-index": { searchableAttributes: ["title", "unordered(content)"] },
+    };
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/batch")) return Response.json({ taskID: 1 });
+      if (url.includes("/task/")) return Response.json({ status: "published" });
+      const index = Object.keys(settingsByIndex).find((name) => url.includes(`/${name}/settings`));
+      if (index) return Response.json(settingsByIndex[index]);
+      return Response.json({ hits: [] });
+    });
+    const search = (indexName: string) =>
+      performDocsSearch({
+        pages: [
+          {
+            title: "Searchable attributes",
+            url: "/docs/searchable-attributes",
+            content: "Searchable attributes marker.",
+            rawContent: "# Searchable attributes\n\nSearchable attributes marker.",
+          },
+        ],
+        query: "searchable attributes",
+        failureMode: "throw",
+        search: {
+          provider: "algolia",
+          appId: "searchable-attributes-app",
+          indexName,
+          searchApiKey: "search-key",
+          adminApiKey: "admin-key",
+        },
+      });
+    const settingsWrites = (indexName: string) =>
+      vi
+        .mocked(globalThis.fetch)
+        .mock.calls.filter(
+          ([input, init]) =>
+            String(input).endsWith(`/${indexName}/settings`) && init?.method === "PUT",
+        )
+        .map(([, init]) => JSON.parse(String(init?.body)));
+
+    await search("searchable-unset-index");
+    await search("searchable-owned-index");
+
+    expect(settingsWrites("searchable-unset-index")).toEqual([
+      { searchableAttributes: ["title", "section", "description", "content"] },
+    ]);
+    expect(settingsWrites("searchable-owned-index")).toEqual([]);
   });
 
   it("trims oversized Algolia records before syncing", async () => {

@@ -4372,6 +4372,33 @@ async function executeAlgoliaBatch(
   }
 }
 
+const ALGOLIA_SEARCHABLE_ATTRIBUTES = ["title", "section", "description", "content"];
+
+/**
+ * Makes a synced index search the text fields only. Without searchableAttributes, Algolia
+ * searches every record field, metadata such as url, framework, and provenance included. An
+ * index whose owner set searchableAttributes keeps them.
+ */
+async function ensureAlgoliaSearchableAttributes(
+  config: AlgoliaDocsSearchConfig,
+  signal?: AbortSignal,
+): Promise<void> {
+  const settingsUrl = `${getAlgoliaAdminBase(config)}/1/indexes/${encodeURIComponent(config.indexName)}/settings`;
+  const current = await fetch(settingsUrl, { headers: getAlgoliaAdminHeaders(config), signal });
+  ensureOk(current, "Failed to read Algolia index settings");
+  const settings = (await readResponseJson(current)) as { searchableAttributes?: unknown } | null;
+  if (Array.isArray(settings?.searchableAttributes) && settings.searchableAttributes.length > 0) {
+    return;
+  }
+  const updated = await fetch(settingsUrl, {
+    method: "PUT",
+    headers: getAlgoliaAdminHeaders(config),
+    body: JSON.stringify({ searchableAttributes: ALGOLIA_SEARCHABLE_ATTRIBUTES }),
+    signal,
+  });
+  ensureOk(updated, "Failed to set Algolia searchable attributes");
+}
+
 function quoteAlgoliaFilterValue(value: string): string {
   return `"${value.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"')}"`;
 }
@@ -4401,6 +4428,13 @@ export function createAlgoliaSearchAdapter(config: AlgoliaDocsSearchConfig): Doc
         "Failed to sync documents to Algolia",
         context.signal,
       );
+      // The records are synced, and search works without the setting, so a key that may not
+      // edit settings does not fail the sync. A sync with nothing to write touches nothing.
+      if (requests.length > 0) {
+        await ensureAlgoliaSearchableAttributes(config, context.signal).catch((error: unknown) => {
+          console.warn("[docs] Could not set the Algolia index's searchable attributes.", error);
+        });
+      }
     },
     async search(query, context) {
       return (
@@ -4460,7 +4494,9 @@ export function createAlgoliaSearchAdapter(config: AlgoliaDocsSearchConfig): Doc
             query: query.query,
             hitsPerPage: pageSize,
             page: Math.floor((query.offset ?? 0) / pageSize),
-            restrictSearchableAttributes: ["title", "section", "content", "description"],
+            // The index's searchableAttributes choose the fields, which sync sets when the index
+            // has none. Algolia rejects a query whose restrictSearchableAttributes names a field
+            // the setting does not list, so every search failed on an index without it.
             attributesToSnippet: ["content:20"],
             ...(filters ? { filters } : {}),
           }),
