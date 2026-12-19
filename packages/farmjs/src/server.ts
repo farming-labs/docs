@@ -2932,7 +2932,18 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     evaluations: config.agent?.evaluations,
     feedback: config.feedback,
     contentChangeFeed,
-    analytics,
+    // The MCP handler emits a request event and a tool event per call. It hands each one,
+    // inputs included, to emitAnalytics, which applies the site's analytics config when it
+    // delivers, so an agent's answer does not wait on delivery either.
+    analytics:
+      analytics === false
+        ? false
+        : {
+            cloud: false,
+            console: false,
+            includeInputs: true,
+            onEvent: (event) => emitAnalytics(event),
+          },
     telemetry: config.telemetry,
     telemetryFramework: "farmjs",
     observability,
