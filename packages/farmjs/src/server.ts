@@ -3039,9 +3039,59 @@ function serializeInlineJson(value: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
+/**
+ * Config fields that hold credentials. The page's config is public and the browser reads none of
+ * them: an Algolia admin key there lets anyone rewrite or delete the site's search index.
+ */
+const CLIENT_CONFIG_CREDENTIAL_KEYS = new Set([
+  "apiKey",
+  "adminApiKey",
+  "searchApiKey",
+  "headers",
+  "token",
+  "accessToken",
+  "secret",
+  "clientSecret",
+  "password",
+]);
+
+/**
+ * `value` without credential fields at any depth. A value with none keeps its identity, so the
+ * page can still leave a value that is the config module's own out of its JSON.
+ */
+function withoutCredentials(value: unknown, visiting = new Set<object>()): unknown {
+  if (!value || typeof value !== "object" || visiting.has(value)) return value;
+  if ("$$typeof" in value) return value;
+  const prototype = Object.getPrototypeOf(value);
+  if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return value;
+  visiting.add(value);
+  try {
+    if (Array.isArray(value)) {
+      let copy: unknown[] | undefined;
+      value.forEach((item, index) => {
+        const next = withoutCredentials(item, visiting);
+        if (next !== item) (copy ??= [...value])[index] = next;
+      });
+      return copy ?? value;
+    }
+    let copy: Record<string, unknown> | undefined;
+    for (const [key, item] of Object.entries(value)) {
+      if (CLIENT_CONFIG_CREDENTIAL_KEYS.has(key)) {
+        copy ??= { ...value };
+        delete copy[key];
+        continue;
+      }
+      const next = withoutCredentials(item, visiting);
+      if (next !== item) (copy ??= { ...value })[key] = next;
+    }
+    return copy ?? value;
+  } finally {
+    visiting.delete(value);
+  }
+}
+
 function createClientDocsConfig(config: DocsConfig & Record<string, any>): Record<string, unknown> {
   const {
-    apiKey: _apiKey,
     rootDir: _rootDir,
     contentDir: _contentDir,
     _preloadedContent,
@@ -3052,28 +3102,9 @@ function createClientDocsConfig(config: DocsConfig & Record<string, any>): Recor
     socialImage,
     ...clientConfig
   } = config;
-  const ai =
-    clientConfig.ai && typeof clientConfig.ai === "object"
-      ? {
-          ...clientConfig.ai,
-          apiKey: undefined,
-          providers:
-            clientConfig.ai.providers && typeof clientConfig.ai.providers === "object"
-              ? Object.fromEntries(
-                  Object.entries(clientConfig.ai.providers).map(([name, provider]) => [
-                    name,
-                    provider && typeof provider === "object"
-                      ? { ...(provider as Record<string, unknown>), apiKey: undefined }
-                      : provider,
-                  ]),
-                )
-              : clientConfig.ai.providers,
-        }
-      : clientConfig.ai;
 
   return {
-    ...clientConfig,
-    ...(ai ? { ai } : {}),
+    ...(withoutCredentials(clientConfig) as Record<string, unknown>),
     ...(socialImage === false ? { socialImage: false } : {}),
   };
 }
