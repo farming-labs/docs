@@ -4463,11 +4463,60 @@ Agent-safe indigo procedure.
 
     await expect(performDocsSearch(options)).rejects.toThrow("Failed to sync documents to Algolia");
     failBatch = false;
+    // The failed generation waits a minute before its next sync, not one search.
+    await expect(performDocsSearch(options)).rejects.toThrow("Failed to sync documents to Algolia");
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
     await expect(performDocsSearch(options)).resolves.not.toHaveLength(0);
 
     expect(
       vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).endsWith("/batch")),
     ).toHaveLength(2);
+  });
+
+  it("answers from local results without repeating a failed sync on each search", async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) =>
+      String(input).endsWith("/batch")
+        ? new Response("record too big", { status: 400 })
+        : new Response(JSON.stringify({ hits: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const options = {
+      pages: [
+        {
+          title: "Failed sync fallback",
+          url: "/docs/failed-sync-fallback",
+          content: "Failed sync fallback marker.",
+          rawContent: "# Failed sync fallback\n\nFailed sync fallback marker.",
+        },
+      ],
+      query: "fallback marker",
+      search: {
+        provider: "algolia" as const,
+        appId: "failed-sync-fallback-app",
+        indexName: "failed-sync-fallback-index",
+        searchApiKey: "search-key",
+        adminApiKey: "admin-key",
+      },
+    };
+    const batches = () =>
+      vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).endsWith("/batch"))
+        .length;
+
+    for (let search = 0; search < 3; search++) {
+      const results = await performDocsSearch(options);
+      expect(results[0]?.url).toBe("/docs/failed-sync-fallback");
+    }
+    expect(batches()).toBe(1);
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("algolia search index sync failed");
+
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    await performDocsSearch(options);
+    expect(batches()).toBe(2);
   });
 
   it("serializes concurrent syncs for different generations of one hosted index", async () => {
@@ -5018,6 +5067,7 @@ Agent-safe indigo procedure.
     await expect(performDocsSearch(options)).rejects.toThrow(
       "Typesense failed to import record 1: schema rejected the document",
     );
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
     await expect(performDocsSearch(options)).resolves.not.toHaveLength(0);
     expect(importAttempts).toBe(2);
   });
