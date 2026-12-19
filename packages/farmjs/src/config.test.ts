@@ -129,7 +129,7 @@ describe("withDocs", () => {
     });
   });
 
-  it("registers the adapter-owned MDX and Agent Skills plugins before existing Vite plugins", () => {
+  it("registers the adapter-owned MDX, Agent Skills and audience projection plugins before existing Vite plugins", () => {
     const existingPlugin = { name: "existing" };
     const result = withDocs({ vite: { plugins: [existingPlugin] } });
 
@@ -137,6 +137,7 @@ describe("withDocs", () => {
       plugins: [
         expect.any(Array),
         expect.objectContaining({ name: "farming-labs-farmjs-agent-skills" }),
+        expect.objectContaining({ name: "farming-labs-farmjs-audience-projections" }),
         expect.objectContaining({ name: "farming-labs-farmjs-shell" }),
         existingPlugin,
       ],
@@ -198,6 +199,7 @@ describe("withDocs", () => {
       plugins: [
         expect.any(Array),
         expect.objectContaining({ name: "farming-labs-farmjs-agent-skills" }),
+        expect.objectContaining({ name: "farming-labs-farmjs-audience-projections" }),
         expect.objectContaining({ name: "farming-labs-farmjs-shell" }),
         existingPlugin,
       ],
