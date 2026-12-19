@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { after } from "@farm.js/core/after";
 import matter from "gray-matter";
 import type { ComponentType, ReactElement } from "react";
 import {
@@ -91,6 +92,7 @@ import {
 } from "@farming-labs/docs";
 import type {
   DocsAgentTraceEventInput,
+  DocsAnalyticsEventInput,
   DocsAskAIMcpConfig,
   DocsConfig,
   OrderingItem,
@@ -1204,6 +1206,20 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
   const entry = farmDocsPath(config).slice(1);
   const analytics = config.analytics;
   const observability = config.observability;
+  // Docs Cloud delivery is a network round trip, and a response that waits for it is slower by
+  // that much. Inside a Farm request, send the event with after(): Farm sends the response
+  // first and keeps a serverless invocation alive until delivery settles. A handler called
+  // outside a Farm request delivers before returning, as before.
+  async function emitAnalytics(event: DocsAnalyticsEventInput): Promise<void> {
+    const recorded = { ...event, timestamp: event.timestamp ?? new Date().toISOString() };
+    try {
+      after(() => emitDocsAnalyticsEvent(analytics, recorded));
+      return;
+    } catch {
+      // Not inside a Farm request lifecycle.
+    }
+    await emitDocsAnalyticsEvent(analytics, recorded);
+  }
   const ordering = config.ordering;
   const contentDirBase = config.contentDir ?? config.entry ?? "docs";
   const rootDir = path.resolve((config.rootDir as string | undefined) ?? process.cwd());
@@ -2221,7 +2237,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       : "resultCount" in searchResponse
         ? searchResponse.resultCount
         : searchResponse.matchedPageCount;
-    await emitDocsAnalyticsEvent(analytics, {
+    await emitAnalytics({
       type: "api_search",
       source: "server",
       url: `${url.origin}${url.pathname}`,
@@ -2374,7 +2390,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     });
 
     if (!aiConfig.enabled) {
-      await emitDocsAnalyticsEvent(analytics, {
+      await emitAnalytics({
         type: "api_ai_error",
         source: "server",
         url: event.request.url,
@@ -2395,7 +2411,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     const resolvedKey = aiConfig.apiKey ?? process.env?.OPENAI_API_KEY;
 
     if (!resolvedKey) {
-      await emitDocsAnalyticsEvent(analytics, {
+      await emitAnalytics({
         type: "api_ai_error",
         source: "server",
         url: event.request.url,
@@ -2421,7 +2437,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     try {
       body = await event.request.json();
     } catch {
-      await emitDocsAnalyticsEvent(analytics, {
+      await emitAnalytics({
         type: "api_ai_error",
         source: "server",
         url: event.request.url,
@@ -2441,7 +2457,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
 
     const messages = body.messages;
     if (!Array.isArray(messages) || messages.length === 0) {
-      await emitDocsAnalyticsEvent(analytics, {
+      await emitAnalytics({
         type: "api_ai_error",
         source: "server",
         url: event.request.url,
@@ -2461,7 +2477,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
 
     const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
     if (!lastUserMessage) {
-      await emitDocsAnalyticsEvent(analytics, {
+      await emitAnalytics({
         type: "api_ai_error",
         source: "server",
         url: event.request.url,
@@ -2605,7 +2621,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
     const resolved = resolveAIModelAndProvider(aiConfig, requestedModel);
     const finalKey = resolved.apiKey ?? resolvedKey;
 
-    await emitDocsAnalyticsEvent(analytics, {
+    await emitAnalytics({
       type: "api_ai_request",
       source: "server",
       url: event.request.url,
@@ -2664,7 +2680,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
         outputPreview: { message },
         metadata: { model: resolved.model, providerOrigin },
       });
-      await emitDocsAnalyticsEvent(analytics, {
+      await emitAnalytics({
         type: "api_ai_error",
         source: "server",
         url: event.request.url,
@@ -2711,7 +2727,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
         },
         metadata: { model: resolved.model, providerOrigin },
       });
-      await emitDocsAnalyticsEvent(analytics, {
+      await emitAnalytics({
         type: "api_ai_error",
         source: "server",
         url: event.request.url,
@@ -2743,7 +2759,7 @@ export function createDocsServer(config: Record<string, any>): DocsServer {
       );
     }
 
-    await emitDocsAnalyticsEvent(analytics, {
+    await emitAnalytics({
       type: "api_ai_response",
       source: "server",
       url: event.request.url,
