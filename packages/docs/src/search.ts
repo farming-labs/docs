@@ -71,6 +71,13 @@ const DEFAULT_MCP_PROTOCOL_VERSION = "2025-11-25";
 const MCP_SESSION_CLEANUP_TIMEOUT_MS = 1_000;
 const syncedIndexes = new Map<string, string>();
 const syncingIndexes = new Map<string, { fingerprint: string; promise: Promise<void> }>();
+// A generation whose sync failed is not synced again for this long. Each search would otherwise
+// repeat the provider round trip that failed before it falls back to local results.
+const FAILED_INDEX_SYNC_RETRY_MS = 60_000;
+const failedIndexSyncs = new Map<
+  string,
+  { fingerprint: string; error: unknown; retryAt: number }
+>();
 const ALGOLIA_MAX_RECORD_BYTES = 9_500;
 const DEFAULT_ASK_AI_CONTEXT_CHARS = 24_000;
 const DEFAULT_ASK_AI_RESULT_CHARS = 6_000;
@@ -4671,10 +4678,29 @@ async function maybeSyncSearchIndex(
       continue;
     }
     if (syncedIndexes.get(syncKey) === syncFingerprint) return;
+    const failed = failedIndexSyncs.get(syncKey);
+    if (failed?.fingerprint === syncFingerprint && Date.now() < failed.retryAt) {
+      throw failed.error;
+    }
 
-    const sync = adapter.index(context).then(() => {
-      syncedIndexes.set(syncKey, syncFingerprint);
-    });
+    const sync = adapter.index(context).then(
+      () => {
+        syncedIndexes.set(syncKey, syncFingerprint);
+        failedIndexSyncs.delete(syncKey);
+      },
+      (error: unknown) => {
+        failedIndexSyncs.set(syncKey, {
+          fingerprint: syncFingerprint,
+          error,
+          retryAt: Date.now() + FAILED_INDEX_SYNC_RETRY_MS,
+        });
+        console.warn(
+          `[docs] ${search.provider} search index sync failed. It is retried in ${FAILED_INDEX_SYNC_RETRY_MS / 1000}s.`,
+          error,
+        );
+        throw error;
+      },
+    );
     syncingIndexes.set(syncKey, { fingerprint: syncFingerprint, promise: sync });
     try {
       await sync;
@@ -4968,9 +4994,16 @@ async function performDocsSearchInternal(
         audience === "agent" || hasFilters ? corpusPages : scopedPages,
         "human",
       );
+      // Built only when a sync runs: a synced generation needs no documents.
+      let syncDocuments: DocsSearchDocument[] | undefined;
       const syncContext: DocsSearchAdapterContext = {
         pages: syncPages,
-        documents: buildDocsSearchDocuments(syncPages, search.chunking, "human"),
+        get documents() {
+          return (syncDocuments ??= buildDocsSearchDocuments(syncPages, search.chunking, "human"));
+        },
+        set documents(documents) {
+          syncDocuments = documents;
+        },
         audience: "human",
         locale: options.locale,
         pathname: options.pathname,
