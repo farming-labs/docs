@@ -56,8 +56,51 @@ interface FolderNode {
 type TreeNode = PageNode | FolderNode;
 
 interface TreeRoot {
+  /** The tree's identity: fumadocs keys the rendered sidebar by it. */
+  $id?: string;
   name: string;
   children: TreeNode[];
+}
+
+const treeContentIds = new WeakMap<TreeRoot, string | null>();
+
+/**
+ * An id that is equal for trees with equal content, or null when the tree holds React nodes,
+ * whose content cannot be compared.
+ *
+ * fumadocs keys the rendered sidebar by `tree.$id` and stamps a new id on a tree that has none.
+ * A browser adapter passes a new tree object for every page it navigates to, so without an id
+ * each navigation remounted the whole sidebar: every link, folder and icon was replaced, and
+ * sprite icons blinked while they loaded again.
+ */
+function treeContentId(tree: TreeRoot): string | null {
+  let id = treeContentIds.get(tree);
+  if (id !== undefined) return id;
+
+  let opaque = false;
+  let text = "";
+  try {
+    text = JSON.stringify(tree, (_key, value: unknown) => {
+      if (value && typeof value === "object" && "$$typeof" in value) opaque = true;
+      return opaque ? undefined : value;
+    });
+  } catch {
+    opaque = true;
+  }
+
+  if (opaque) {
+    id = null;
+  } else {
+    // FNV-1a over the tree's JSON.
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    id = `${text.length.toString(36)}-${(hash >>> 0).toString(36)}`;
+  }
+  treeContentIds.set(tree, id);
+  return id;
 }
 
 interface LayoutDimensions {
@@ -525,6 +568,12 @@ export function TanstackDocsLayout({
     ),
     config.icons as Record<string, unknown> | undefined,
   );
+  if (!resolvedTree.$id) {
+    const contentId = treeContentId(tree);
+    if (contentId) {
+      resolvedTree.$id = [contentId, locale, sidebarFlat && "flat"].filter(Boolean).join(":");
+    }
+  }
 
   const finalSidebarProps = { ...sidebarProps } as Record<string, unknown>;
   const sidebarFooter = sidebarProps.footer as ReactNode;
