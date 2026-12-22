@@ -411,9 +411,9 @@ export function docsMdx(options: FarmDocsMdxOptions = {}): PluginOption {
         (!app || app.fingerprint !== undefined) &&
         !config.build.watch
       ) {
-        const { MdxBuildCache } = await loadToolchain();
+        const { sharedMdxBuildCache } = await loadToolchain();
         builds.set(buildKey(config), {
-          cache: new MdxBuildCache(path.join(config.cacheDir, "farming-docs", "mdx-v1.json")),
+          cache: sharedMdxBuildCache(path.join(config.cacheDir, "farming-docs", "mdx-v1.json")),
           context: JSON.stringify([
             config.root,
             config.mode,
