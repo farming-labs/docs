@@ -26,3 +26,20 @@ export class MdxBuildCache extends DocsBuildCache<CompiledMdx> {
     });
   }
 }
+
+const caches = new Map<string, WeakRef<MdxBuildCache>>();
+
+/**
+ * The cache for `file`, shared by the builds of this process that use it. Farm.js builds the client
+ * and the server at the same time, and each build reads vite.config.ts into its own docsMdx(): with
+ * a cache each, both compiled every page when nothing was cached yet. An entry's key covers its
+ * source, options and compiler, so a build can only be given its own output.
+ */
+export function sharedMdxBuildCache(file: string): MdxBuildCache {
+  let cache = caches.get(file)?.deref();
+  if (!cache) {
+    cache = new MdxBuildCache(file);
+    caches.set(file, new WeakRef(cache));
+  }
+  return cache;
+}
