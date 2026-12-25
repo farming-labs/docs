@@ -123,9 +123,15 @@ work across jobs. Deleting it only causes compilation to run again.
 Cache entries are keyed by source, module path, mode, highlighting themes,
 Node version, and a content fingerprint of the compiler implementation and
 its dependencies. Vite still discovers and builds imports, components, CSS,
-routes, and deployment output normally. Development and watch builds do not
-use this cache. Missing, corrupt, incompatible, or unwritable cache files
-fall back to compilation; compiler errors still fail the build.
+routes, and deployment output normally. Watch builds do not use this cache.
+Missing, corrupt, incompatible, or unwritable cache files fall back to
+compilation; compiler errors still fail the build.
+
+The dev server keeps its own copy, `<Vite cacheDir>/farming-docs/mdx-dev-v1.json`,
+with the same keys. A page opened before a restart shows again without being
+compiled and highlighted, and its client module reuses the server's compile.
+An edited page compiles again. This copy keeps about 32 MiB of the pages opened
+most recently, since the dev server reads it before its first page compiles.
 
 The cache retains at most 1,024 modules and approximately 256 MiB of payload.
 Pages with highlighted code compile to about 200 KB each, so 256 pages need about 50 MiB.
