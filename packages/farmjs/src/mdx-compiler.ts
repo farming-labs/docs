@@ -31,7 +31,7 @@ import { remarkDocsTitleSlot } from "./title-slot-mdx.js";
 // imports this module when the first page compiles, so loading the Vite plugin, which Farm
 // does for every `farm dev`, does not load it.
 
-export { mdxCacheDigest, sharedMdxBuildCache } from "./mdx-build-cache.js";
+export { MDX_DEV_CACHE_MAX_BYTES, mdxCacheDigest, sharedMdxBuildCache } from "./mdx-build-cache.js";
 export { fingerprintMdxCompiler } from "./mdx-compiler-fingerprint.js";
 
 type MdxPluggable = NonNullable<CompileOptions["remarkPlugins"]>[number];

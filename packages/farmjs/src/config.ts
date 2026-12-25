@@ -25,7 +25,7 @@ export interface FarmDocsCoreConfig extends Partial<DocsConfig> {
 }
 
 export interface FarmDocsAdapterOptions {
-  /** Reuse unchanged production MDX compilation. Defaults to true. */
+  /** Reuse unchanged MDX compilation across builds and dev server restarts. Defaults to true. */
   buildCache?: boolean;
   /** Enable the docs runtime. Defaults to true when withDocs is used. */
   enabled?: boolean;

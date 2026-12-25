@@ -12,6 +12,12 @@ export const mdxCacheDigest = docsBuildCacheDigest;
  */
 const MDX_BUILD_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 
+/**
+ * The dev server reads its whole cache before the first page compiles, at about 6 ms per MB, so it
+ * keeps the pages opened most recently rather than every page: 32 MiB loads in about 200 ms.
+ */
+export const MDX_DEV_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+
 /** Only the adapter's deterministic MDX stage is cached, never the Vite graph. */
 export class MdxBuildCache extends DocsBuildCache<CompiledMdx> {
   constructor(file: string, maxBytes = MDX_BUILD_CACHE_MAX_BYTES, maxEntries?: number) {
@@ -35,10 +41,13 @@ const caches = new Map<string, WeakRef<MdxBuildCache>>();
  * a cache each, both compiled every page when nothing was cached yet. An entry's key covers its
  * source, options and compiler, so a build can only be given its own output.
  */
-export function sharedMdxBuildCache(file: string): MdxBuildCache {
+export function sharedMdxBuildCache(
+  file: string,
+  maxBytes = MDX_BUILD_CACHE_MAX_BYTES,
+): MdxBuildCache {
   let cache = caches.get(file)?.deref();
   if (!cache) {
-    cache = new MdxBuildCache(file);
+    cache = new MdxBuildCache(file, maxBytes);
     caches.set(file, new WeakRef(cache));
   }
   return cache;

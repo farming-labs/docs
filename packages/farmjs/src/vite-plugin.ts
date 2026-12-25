@@ -21,7 +21,10 @@ export interface FarmDocsCodeBlockThemes {
 }
 
 export interface FarmDocsMdxOptions {
-  /** Reuse unchanged production MDX compilation. Defaults to true; never used in dev/watch. */
+  /**
+   * Reuse unchanged MDX compilation across builds and dev server restarts, and between a dev
+   * page's client and server modules. Defaults to true; never used in watch builds.
+   */
   buildCache?: boolean;
   /** Shiki themes used while compiling Markdown and MDX code blocks. */
   codeBlockThemes?: FarmDocsCodeBlockThemes;
@@ -383,14 +386,62 @@ export function docsMdx(options: FarmDocsMdxOptions = {}): PluginOption {
       config.mode,
       Boolean(config.build.watch),
     ]);
-  const builds = new Map<
-    string,
-    {
-      cache: import("./mdx-build-cache.js").MdxBuildCache;
-      fingerprint?: Promise<string | undefined>;
-      context: string;
+  interface CacheScope {
+    cache: import("./mdx-build-cache.js").MdxBuildCache;
+    fingerprint?: Promise<string | undefined>;
+    context: string;
+    flushTimer?: ReturnType<typeof setTimeout>;
+  }
+  const builds = new Map<string, CacheScope>();
+  const cacheContext = (config: ResolvedConfig, fingerprint: string | undefined) =>
+    JSON.stringify([
+      config.root,
+      config.mode,
+      codeBlockThemes,
+      process.versions.node,
+      fingerprint ?? null,
+    ]);
+  // The dev server's cache opens when its first page compiles, so it starts without the toolchain.
+  // Its own file holds the pages opened in dev, which compile to different code than a build's.
+  const devScopes = new Map<string, Promise<CacheScope | undefined>>();
+  const devScope = (config: ResolvedConfig) => {
+    const key = buildKey(config);
+    let scope = devScopes.get(key);
+    if (!scope) {
+      scope = (async () => {
+        // Hashing the compiler's files needs none of the toolchain: it runs while that loads.
+        const fingerprint = import("./mdx-compiler-fingerprint.js").then((module) =>
+          module.fingerprintMdxCompiler(),
+        );
+        fingerprint.catch(() => undefined);
+        const app = await appCompiler(config.root);
+        if (app && app.fingerprint === undefined) return undefined;
+        const { sharedMdxBuildCache, MDX_DEV_CACHE_MAX_BYTES } = await loadToolchain();
+        return {
+          cache: sharedMdxBuildCache(
+            path.join(config.cacheDir, "farming-docs", "mdx-dev-v1.json"),
+            MDX_DEV_CACHE_MAX_BYTES,
+          ),
+          fingerprint,
+          context: cacheContext(config, app?.fingerprint),
+        };
+      })().catch(() => {
+        devScopes.delete(key);
+        return undefined;
+      });
+      devScopes.set(key, scope);
     }
-  >();
+    return scope;
+  };
+  // A dev server has no build end to save at: save shortly after its pages stop compiling.
+  const scheduleFlush = (scope: CacheScope) => {
+    clearTimeout(scope.flushTimer);
+    scope.flushTimer = setTimeout(() => {
+      scope.flushTimer = undefined;
+      void scope.cache.flush();
+    }, 1_000);
+    scope.flushTimer.unref?.();
+  };
   const cachedCompiler: Plugin = {
     name: "@mdx-js/rollup",
     config(config, env) {
@@ -399,6 +450,7 @@ export function docsMdx(options: FarmDocsMdxOptions = {}): PluginOption {
     },
     async configResolved(config) {
       builds.delete(buildKey(config));
+      devScopes.delete(buildKey(config));
       activeRoot = config.root;
       active = undefined;
       // A build compiles pages anyway, and needs the app's plugin fingerprint to key its cache.
@@ -414,13 +466,7 @@ export function docsMdx(options: FarmDocsMdxOptions = {}): PluginOption {
         const { sharedMdxBuildCache } = await loadToolchain();
         builds.set(buildKey(config), {
           cache: sharedMdxBuildCache(path.join(config.cacheDir, "farming-docs", "mdx-v1.json")),
-          context: JSON.stringify([
-            config.root,
-            config.mode,
-            codeBlockThemes,
-            process.versions.node,
-            app?.fingerprint ?? null,
-          ]),
+          context: cacheContext(config, app?.fingerprint),
         });
       }
     },
@@ -437,20 +483,37 @@ export function docsMdx(options: FarmDocsMdxOptions = {}): PluginOption {
           appCompilers.delete(activeRoot);
           throw error;
         });
+        const config = this.environment?.config;
+        const page = config && /\.(md|mdx)$/.test(id.split("?", 1)[0]);
+        const serving =
+          page && config.command === "serve" && !config.build.watch && options.buildCache !== false;
+        const scope = serving ? devScope(config) : undefined;
         const compiler = await active;
         const compile = () => compiler.transform.call(this, code, id);
-        const build = this.environment && builds.get(buildKey(this.environment.config));
-        if (!build || !/\.(md|mdx)$/.test(id.split("?", 1)[0])) return compile();
+        if (!page) return compile();
+        const build = serving ? await scope : builds.get(buildKey(config));
+        if (!build) return compile();
         const { fingerprintMdxCompiler, mdxCacheDigest } = await loadToolchain();
         const version = await (build.fingerprint ??= fingerprintMdxCompiler());
         if (!version) return compile();
         const key = mdxCacheDigest(JSON.stringify([build.context, version, id, code]));
-        return build.cache.compile(id, key, compile);
+        // The page's client and server modules compile to the same code, so one compile serves both.
+        const result = await build.cache.compile(id, key, compile);
+        if (serving) scheduleFlush(build);
+        return result;
       },
     },
     async buildEnd(error) {
-      const build = this.environment && builds.get(buildKey(this.environment.config));
-      if (!error) await build?.cache.flush();
+      if (!this.environment) return;
+      const config = this.environment.config;
+      const build =
+        config.command === "serve"
+          ? await devScopes.get(buildKey(config))
+          : builds.get(buildKey(config));
+      if (!build || error) return;
+      clearTimeout(build.flushTimer);
+      build.flushTimer = undefined;
+      await build.cache.flush();
     },
   };
 
