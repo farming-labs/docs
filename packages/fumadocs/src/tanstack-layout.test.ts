@@ -46,6 +46,22 @@ describe("TanstackDocsLayout", () => {
     expect(findDocsPageClientProps(tree)?.generatedTitle).toBe("Installation");
   });
 
+  // Without it, a page at /console/docs/guide gets a breadcrumb that links to /docs/console/docs.
+  it("hands the page client the public path of docs that don't live at their entry", () => {
+    const publicPathOf = (docsPath?: string) =>
+      findDocsPageClientProps(
+        TanstackDocsLayout({
+          config: { entry: "docs", docsPath },
+          tree: { name: "Docs", children: [] },
+          children: React.createElement("div", null, "child"),
+        }),
+      )?.publicPath;
+
+    expect(publicPathOf("/console/docs")).toBe("/console/docs");
+    expect(publicPathOf("")).toBe("");
+    expect(publicPathOf()).toBeUndefined();
+  });
+
   it("does not add an extra display: contents wrapper above the docs layout root", () => {
     const tree = TanstackDocsLayout({
       config: {

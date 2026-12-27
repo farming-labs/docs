@@ -662,6 +662,7 @@ export function TanstackDocsLayout({
           tocStyle={tocStyle}
           breadcrumbEnabled={breadcrumbEnabled}
           entry={config.entry ?? "docs"}
+          publicPath={config.docsPath}
           locale={locale}
           copyMarkdown={copyMarkdownEnabled}
           copyMarkdownFormat={copyMarkdownConfig?.format}
