@@ -459,7 +459,8 @@ function installDocsPathNavigationGuard(
       if (!isDocsNavigationPath(url.pathname, entry, publicPath)) return;
 
       const nextPath = toPublicDocsPath(url.pathname, entry, publicPath);
-      if (nextPath === url.pathname) return;
+      // A rewritten link's component still navigates to the href it was rendered with.
+      if (nextPath === url.pathname && anchor.dataset.fdDocspath !== "true") return;
 
       const nextHref = `${nextPath}${url.search}${url.hash}`;
 
