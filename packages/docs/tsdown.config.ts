@@ -5,6 +5,7 @@ export default defineConfig({
     "src/index.ts",
     // The packed audience benchmark calls tag discovery directly.
     "src/audience.ts",
+    "src/markdown-parser.ts",
     "src/config.ts",
     "src/server.ts",
     "src/build.ts",
@@ -19,6 +20,16 @@ export default defineConfig({
     "src/browser.ts",
     "src/mcp.ts",
     "src/cli/index.ts",
+  ],
+  // Preserve the package import so the consumer's Node version selects the parser.
+  plugins: [
+    {
+      name: "docs-markdown-parser",
+      resolveId: {
+        filter: { id: /^\.\/markdown-parser\.js$/ },
+        handler: () => ({ id: "#docs-markdown-parser", external: true }),
+      },
+    },
   ],
   format: "esm",
   // Keep browser/config helpers separate from the server and MDX module graph.

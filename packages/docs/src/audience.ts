@@ -1,5 +1,4 @@
-import { indexMarkdown, MarkdownSyntaxError } from "inkspan";
-import { createDocsMarkdownParser } from "./markdown-parser.js";
+import { loadMarkdownParser, type createDocsMarkdownParser } from "./markdown-parser.js";
 import { createDocsTextTransformCache } from "./text-transform-cache.js";
 import { resolveDocsAudienceExposure, type DocsContentAudience } from "./audience-exposure.js";
 
@@ -272,11 +271,11 @@ let docsAudienceMdxProcessor: ReturnType<typeof createDocsMarkdownParser> | unde
 let docsAudienceMarkdownProcessor: ReturnType<typeof createDocsMarkdownParser> | undefined;
 
 function getDocsAudienceMdxProcessor() {
-  return (docsAudienceMdxProcessor ??= createDocsMarkdownParser("mdx"));
+  return (docsAudienceMdxProcessor ??= loadMarkdownParser().createDocsMarkdownParser("mdx"));
 }
 
 function getDocsAudienceMarkdownProcessor() {
-  return (docsAudienceMarkdownProcessor ??= createDocsMarkdownParser("md"));
+  return (docsAudienceMarkdownProcessor ??= loadMarkdownParser().createDocsMarkdownParser("md"));
 }
 
 function getOffset(position: MdxAstPosition | undefined, edge: "start" | "end") {
@@ -705,6 +704,7 @@ function indexStaticAudienceTags(source: string): DocsAudienceMdxTag[] | undefin
     literals.length !== [...content.matchAll(/<\/?(?:Agent|Human|Audience)(?=[\s/>])/gu)].length
   )
     return undefined;
+  const { indexMarkdown, MarkdownSyntaxError } = loadMarkdownParser();
   let components;
   try {
     components = indexMarkdown(content, {
