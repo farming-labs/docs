@@ -36,7 +36,8 @@
   "imports": {
     "#docs-markdown-parser": {
       "node": {
-        "module-sync": "./markdown-parser.cjs"
+        "module-sync": "./markdown-parser.cjs",
+        "default": "./dist/markdown-parser.mjs"
       },
       "default": "./dist/markdown-parser.mjs"
     }

@@ -11,6 +11,14 @@ const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const { imports } = JSON.parse(readFileSync(resolve(packageRoot, "package.json"), "utf8"));
 
 describe("published parse-only entrypoints", () => {
+  it("resolves the published parser when Vite loads a server module", async () => {
+    const entry = new URL("../dist/index.mjs", import.meta.url).href;
+    const { resolveDocsAudienceMdxContent } = await import(entry);
+    expect(resolveDocsAudienceMdxContent("{ok && <Agent>hidden</Agent>}", "human")).toBe(
+      "{ok && null}",
+    );
+  });
+
   it("preserves the MDX helper exports and their existing identities", () => {
     expect(Object.keys(mdx).sort()).toEqual([
       "applyDocsMarkdownHeadingAnchors",
