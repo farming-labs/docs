@@ -317,6 +317,36 @@ describe("compiler fingerprint", { timeout: 20_000 }, () => {
     expect(JSON.parse(output)).toEqual([true, null, true]);
   });
 
+  it("has no fingerprint, rather than failing the build, when an input is a link", async () => {
+    const source = await fs.readFile(
+      new URL("./mdx-compiler-fingerprint.ts", import.meta.url),
+      "utf8",
+    );
+    const transformed = await transformWithEsbuild(source, "fingerprint.ts", {
+      target: "es2022",
+      format: "esm",
+    });
+    await fs.writeFile(path.join(root, "fingerprint.mjs"), transformed.code);
+    await fs.writeFile(path.join(root, "helper.js"), "export const value = 1");
+    await fs.symlink(
+      fileURLToPath(new URL("../node_modules", import.meta.url)),
+      path.join(root, "node_modules"),
+      "junction",
+    );
+    await fs.symlink(root, path.join(root, "linked"), "junction");
+    const output = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        "import { fingerprintMdxCompiler } from './fingerprint.mjs';" +
+          "console.log(String(await fingerprintMdxCompiler()));",
+      ],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(output.trim()).toBe("undefined");
+  });
+
   it("detects edits with unchanged mtimes, additions, and deletions", async () => {
     const dependency = path.join(root, "compiler.js");
     await fs.writeFile(dependency, "export const version = 1");

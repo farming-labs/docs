@@ -164,12 +164,22 @@ describe("Farm MDX production cache", { timeout: 20_000 }, () => {
     // Farm.js reads vite.config.ts for each build, so each has its own docsMdx().
     expect(await Promise.all([bundle(), bundle()])).toEqual([uncached, uncached]);
     expect(compiled).toHaveBeenCalledTimes(1);
-    // Two builds that differ in what they compile still get their own output.
+  });
+
+  it("gives builds that differ in what they compile their own output", async () => {
     const dark = { codeBlockThemes: { light: "github-light-default", dark: "vesper" } };
-    const [plain, themed] = await Promise.all([bundle(), bundle(dark)]);
-    expect(plain).toBe(uncached);
-    expect(themed).not.toBe(uncached);
-    expect(compiled).toHaveBeenCalledTimes(2);
+    const uncached = await bundle({ buildCache: false });
+    const uncachedDark = await bundle({ ...dark, buildCache: false });
+    expect(uncachedDark).not.toBe(uncached);
+
+    await bundle();
+    compiled.mockClear();
+    expect(await bundle()).toBe(uncached);
+    expect(compiled).not.toHaveBeenCalled();
+    expect(await bundle(dark)).toBe(uncachedDark);
+    expect(compiled).toHaveBeenCalledTimes(1);
+    // Together, how often they compile depends on which one asks for the page first.
+    expect(await Promise.all([bundle(), bundle(dark)])).toEqual([uncached, uncachedDark]);
   });
 
   it("recompiles edited MDX and changed themes", async () => {
