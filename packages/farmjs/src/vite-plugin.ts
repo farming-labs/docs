@@ -313,6 +313,7 @@ type MdxCompiler = ReturnType<typeof createDocsMdxCompiler>;
  */
 /** The module the docs UI imports its page loaders from. */
 const FARM_DOCS_PAGE_LOADERS_ID = "virtual:farming-labs-farmjs/page-loaders";
+const PAGE_LOADERS_FILTER = /virtual:farming-labs-farmjs\/page-loaders$/;
 
 /**
  * The app's Markdown pages, one lazy loader each, so a page downloads only the Markdown it shows.
@@ -329,9 +330,16 @@ function docsPageLoaders(): Plugin {
   return {
     name: "farming-labs-farmjs-page-loaders",
     config: () => ({ optimizeDeps: { exclude: [FARM_DOCS_PAGE_LOADERS_ID] } }),
-    resolveId: (id) => (id === FARM_DOCS_PAGE_LOADERS_ID ? resolvedId : null),
-    load: (id) =>
-      id === resolvedId ? 'export default import.meta.glob("/**/*.{md,mdx}");\n' : null,
+    // The filter keeps the bundler from calling into JavaScript for every module.
+    resolveId: {
+      filter: { id: PAGE_LOADERS_FILTER },
+      handler: (id) => (id === FARM_DOCS_PAGE_LOADERS_ID ? resolvedId : null),
+    },
+    load: {
+      filter: { id: PAGE_LOADERS_FILTER },
+      handler: (id) =>
+        id === resolvedId ? 'export default import.meta.glob("/**/*.{md,mdx}");\n' : null,
+    },
   };
 }
 

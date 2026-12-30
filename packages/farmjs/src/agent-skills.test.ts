@@ -27,8 +27,11 @@ function createProject(files: Record<string, string>): string {
 async function buildBundle(root: string) {
   const plugin = docsAgentSkillsBundle() as any;
   plugin.configResolved({ root } as ResolvedConfig);
-  const id = plugin.resolveId("@farming-labs/docs/agent-skills-bundle");
-  const code: string = await plugin.load(id);
+  // The bundler calls a hook only for the ids its filter lets through.
+  const call = ({ filter, handler }: any, id: string) =>
+    filter.id.test(id) ? handler(id) : undefined;
+  const id = call(plugin.resolveId, "@farming-labs/docs/agent-skills-bundle");
+  const code: string = await call(plugin.load, id);
   const modulePath = path.join(root, "agent-skills-bundle.mjs");
   writeFileSync(modulePath, code);
   return import(pathToFileURL(modulePath).href);

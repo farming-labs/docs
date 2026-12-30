@@ -72,13 +72,20 @@ export function docsAgentSkillsBundle(options: FarmDocsAgentSkillsOptions = {}):
     configResolved(config: ResolvedConfig) {
       root = config.root;
     },
-    resolveId(id) {
-      return id === AGENT_SKILLS_BUNDLE_MODULE ? RESOLVED_AGENT_SKILLS_BUNDLE_MODULE : undefined;
+    // The filters keep the bundler from calling into JavaScript for every module of a build.
+    resolveId: {
+      filter: { id: /^@farming-labs\/docs\/agent-skills-bundle$/ },
+      handler(id) {
+        return id === AGENT_SKILLS_BUNDLE_MODULE ? RESOLVED_AGENT_SKILLS_BUNDLE_MODULE : undefined;
+      },
     },
-    async load(id) {
-      if (id !== RESOLVED_AGENT_SKILLS_BUNDLE_MODULE) return undefined;
-      source ??= renderBundle();
-      return source;
+    load: {
+      filter: { id: /farming-labs-farmjs:agent-skills-bundle$/ },
+      async handler(id) {
+        if (id !== RESOLVED_AGENT_SKILLS_BUNDLE_MODULE) return undefined;
+        source ??= renderBundle();
+        return source;
+      },
     },
   };
 }
