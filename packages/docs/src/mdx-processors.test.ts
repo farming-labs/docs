@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./markdown-parser.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./markdown-parser.js")>();
-  return { ...actual, createDocsMarkdownParser: vi.fn(actual.createDocsMarkdownParser) };
+  const createDocsMarkdownParser = vi.fn(actual.createDocsMarkdownParser);
+  const parser = { ...actual.loadMarkdownParser(), createDocsMarkdownParser };
+  return { ...actual, createDocsMarkdownParser, loadMarkdownParser: () => parser };
 });
 
 vi.mock("inkspan", { spy: true });

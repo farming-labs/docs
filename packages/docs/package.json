@@ -22,6 +22,7 @@
   },
   "files": [
     "dist",
+    "markdown-parser.cjs",
     "styles"
   ],
   "sideEffects": [
@@ -32,6 +33,15 @@
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
+  "imports": {
+    "#docs-markdown-parser": {
+      "node": {
+        "module-sync": "./markdown-parser.cjs",
+        "default": "./dist/markdown-parser.mjs"
+      },
+      "default": "./dist/markdown-parser.mjs"
+    }
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",

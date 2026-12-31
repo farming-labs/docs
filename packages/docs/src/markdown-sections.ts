@@ -7,7 +7,7 @@ import {
   type DocsMarkdownAstNode,
   type DocsMarkdownHeadingAnchor,
 } from "./markdown-headings.js";
-import { MarkdownSyntaxError, parseMarkdownOutline } from "inkspan";
+import { loadMarkdownParser } from "./markdown-parser.js";
 import { createDocsMarkdownSectionCache } from "./markdown-section-cache.js";
 import {
   PAGE_AGENT_CONTRACT_END_MARKER,
@@ -800,6 +800,7 @@ function parseDocsMarkdownAstSections(
   generatedContractRanges: readonly DocsMarkdownLineRange[],
 ): DocsMarkdownSection[] | undefined {
   let root: DocsMarkdownAstNode;
+  const { MarkdownSyntaxError, parseMarkdownOutline } = loadMarkdownParser();
   try {
     root = {
       type: "root",

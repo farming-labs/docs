@@ -129,6 +129,10 @@ MIT
 
 ## Custom build pipelines
 
+On Node.js versions that can load ES modules synchronously, a build can read plain guides
+without loading the Markdown parser. The first request for a heading outline or an audience
+tag such as `<Agent>` loads the parser in that call. Other runtimes use a static import.
+
 The Node-only `@farming-labs/docs/build` entry exports `DocsBuildCache<T>` and
 `docsBuildCacheDigest` for incremental content generators. This is the persistent, bounded
 cache used by Farm.js's MDX compiler. Supply a stable page ID, a key covering all compilation
