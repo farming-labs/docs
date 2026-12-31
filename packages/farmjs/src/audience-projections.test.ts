@@ -123,11 +123,15 @@ describe("docsAudienceProjectionsBundle", () => {
     plugin: ReturnType<typeof docsAudienceProjectionsBundle>,
     id: string,
     ssr?: boolean,
-  ) =>
-    (plugin.load as (id: string, options?: { ssr?: boolean }) => Promise<string | undefined>)(
-      id,
-      ssr === undefined ? undefined : { ssr },
-    );
+  ) => {
+    const { filter, handler } = plugin.load as unknown as {
+      filter: { id: RegExp };
+      handler: (id: string, options?: { ssr?: boolean }) => Promise<string | undefined>;
+    };
+    // The bundler calls the hook only for the ids its filter lets through.
+    if (!filter.id.test(id)) return undefined;
+    return handler(id, ssr === undefined ? undefined : { ssr });
+  };
 
   it("replaces only the bundle module, in builds, from Farm's content directory", async () => {
     const plugin = docsAudienceProjectionsBundle({ configPath: "missing.config.ts" });

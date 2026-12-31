@@ -61,18 +61,22 @@ export function docsAudienceProjectionsBundle(
     configResolved(config: ResolvedConfig) {
       root = config.root;
     },
-    async load(id, loadOptions) {
-      if (!isBundleModuleId(id)) return undefined;
-      // Only the server reads page files. A browser bundle keeps the empty fallback.
-      if (loadOptions?.ssr === false) return undefined;
-      // Only a build renders the snapshot, so `withDocs()` does not load the docs engine.
-      source ??= Promise.all([
-        resolveContentDirs(root, options),
-        import("./audience-projections-render.js"),
-      ]).then(([dirs, { renderDocsAudienceProjectionsBundle }]) =>
-        renderDocsAudienceProjectionsBundle(dirs),
-      );
-      return source;
+    load: {
+      // Keeps the bundler from calling into JavaScript for every module of a build.
+      filter: { id: /audience-projections-bundle\.(?:[cm]?js|ts)(?:\?|$)/ },
+      async handler(id, loadOptions) {
+        if (!isBundleModuleId(id)) return undefined;
+        // Only the server reads page files. A browser bundle keeps the empty fallback.
+        if (loadOptions?.ssr === false) return undefined;
+        // Only a build renders the snapshot, so `withDocs()` does not load the docs engine.
+        source ??= Promise.all([
+          resolveContentDirs(root, options),
+          import("./audience-projections-render.js"),
+        ]).then(([dirs, { renderDocsAudienceProjectionsBundle }]) =>
+          renderDocsAudienceProjectionsBundle(dirs),
+        );
+        return source;
+      },
     },
   };
 }
